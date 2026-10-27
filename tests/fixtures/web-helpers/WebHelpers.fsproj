@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>netstandard2.0</TargetFramework>
+        <!-- The fixture is copied outside the repo, so the repo's props do not apply. -->
+        <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="Report.fs" />
+        <Compile Include="Probe.fs" />
+        <Compile Include="Page.fs" />
+        <Compile Include="Helper.fs" />
+        <Compile Include="Other.fs" />
+        <Compile Include="Wrapper.fs" />
+        <Compile Include="Inline.fs" />
+        <Compile Include="InlineOther.fs" />
+        <Compile Include="Main.fs" />
+        <Compile Include="MainWith.fs" />
+        <Compile Include="MainWithout.fs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Fable.Core" Version="5.2.0" />
+        <PackageReference Include="FSharp.Core" Version="10.1.301" />
+        <PackageReference Include="Fable.WebWorker" Version="0.0.0-test" />
+    </ItemGroup>
+</Project>

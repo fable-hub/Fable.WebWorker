@@ -1,0 +1,400 @@
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import { electronSkipReason, withChromium, withElectron } from "./harness/browser.mjs";
+import { dev, preview } from "./harness/vite.mjs";
+import {
+  buildFromPage,
+  compile,
+  moduleSyntax,
+  openPage,
+  productionBuild,
+  runtimeErrors,
+  waitForResults,
+  withDev,
+} from "./harness/web.mjs";
+
+// Every fixture page publishes its results within a few seconds. A page that takes longer is hung.
+vi.setConfig({ testTimeout: 60_000 });
+
+/**
+ * Opens a page of a cold dev server for the fixture copy.
+ * @param {string} dir
+ * @param {string} [rel] Path and query after the server root.
+ */
+const devPage = (dir, rel = "") => withDev(dir, (server) => withChromium((tools) => openPage(tools, server.url + rel)));
+
+/**
+ * The runtime errors that name a definition and contain the fragment.
+ * @param {string[]} consoleMessages
+ * @param {string} id
+ * @param {string} fragment
+ */
+const errorsFor = (consoleMessages, id, fragment) =>
+  runtimeErrors(consoleMessages).filter((m) => m.includes(id) && m.includes(fragment));
+
+/**
+ * @param {any[]} rows
+ * @param {string} label
+ */
+const rowOf = (rows, label) => rows.find((r) => r.label === label);
+
+describe("web-basic", () => {
+  /** @type {Awaited<ReturnType<typeof compile>>} */
+  let fable;
+
+  beforeAll(async () => {
+    fable = await compile("web-basic");
+  });
+
+  /** The page ran the handler in the worker, and the worker is the one of this definition. */
+  const expectWorkerRun = ({ results, consoleMessages, pageErrors }) => {
+    expect(results.value).toBe(42);
+    expect(results.clientInWorker).toBe(true);
+    expect(results.handlerInWorker).toBe(true);
+    expect(results.id).toMatch(/^WebBasic\/App\.worker\.fs:\d+:\d+:[0-9a-f]{8}$/);
+    expect(results.name).toBe(results.id);
+    expect(runtimeErrors(consoleMessages)).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  };
+
+  describe("Vite dev server", () => {
+    let page;
+
+    beforeAll(async () => {
+      page = await devPage(fable.dir);
+    });
+
+    test("the handler runs in the worker and the client reports InWorker", () => {
+      expectWorkerRun(page);
+    });
+
+    test("a handler that throws rejects the promise with its message and keeps the worker", () => {
+      expect(page.results.thrown).toBe("negative input");
+      expect(page.results.clientInWorkerAfterThrow).toBe(true);
+    });
+  });
+
+  describe.each(["es", "iife"])("production build with worker.format %s", (format) => {
+    const outDir = `dist-${format}`;
+    /** @type {Awaited<ReturnType<typeof productionBuild>>} */
+    let built;
+    /** @type {Awaited<ReturnType<typeof preview>>} */
+    let server;
+
+    beforeAll(async () => {
+      built = await productionBuild(fable.dir, { outDir, env: { WORKER_FORMAT: format } });
+      server = await preview(fable.dir, { outDir });
+    });
+    afterAll(async () => {
+      await server?.close();
+    });
+
+    test("vite preview runs the handler in the worker", async () => {
+      const page = await withChromium((tools) => openPage(tools, server.url));
+      expectWorkerRun(page);
+    });
+
+    test("the worker file imports no other chunk", () => {
+      const workerFile = built.dist.find((f) => /^assets\/App\.worker-[\w-]+\.js$/.test(f));
+      expect(workerFile, built.dist.join("\n")).toBeDefined();
+      const text = built.read(workerFile);
+      // The matcher has to see module syntax at all, or an empty result proves nothing.
+      expect(moduleSyntax('import{a}from"./x.js";export{b};import("./y.js")')).toHaveLength(3);
+      expect(moduleSyntax(text)).toEqual([]);
+      for (const other of built.dist.filter((f) => f.endsWith(".js") && f !== workerFile)) {
+        expect(text).not.toContain(path.posix.basename(other));
+      }
+    });
+
+    test("the same build loaded from file:// runs the handler in the worker in Electron", async (ctx) => {
+      const reason = electronSkipReason();
+      if (reason) ctx.skip(reason);
+      await withElectron(
+        fable.dir,
+        async (tools) => {
+          const results = await waitForResults(tools);
+          expectWorkerRun({ results, consoleMessages: tools.consoleMessages, pageErrors: tools.pageErrors });
+        },
+        { distDir: outDir },
+      );
+    });
+  });
+});
+
+describe("web-missing", () => {
+  let page;
+
+  beforeAll(async () => {
+    const fable = await compile("web-missing");
+    page = await devPage(fable.dir);
+  });
+
+  test("the request resolves with the handler result on the main thread", () => {
+    expect(page.results.value).toBe(42);
+    expect(page.results.handlerInWorker).toBe(false);
+  });
+
+  test("InWorker is false after the script error", () => {
+    expect(page.results.clientInWorker).toBe(false);
+  });
+
+  test("the runtime logs the worker script error", () => {
+    const errors = runtimeErrors(page.consoleMessages);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain("Fable.WebWorker: worker script error");
+  });
+});
+
+describe("web-warmup", () => {
+  /** @type {Awaited<ReturnType<typeof compile>>} */
+  let fable;
+
+  beforeAll(async () => {
+    fable = await compile("web-warmup");
+  });
+
+  test("warmUp resolves after the first reply of a cold dev server and the handler ran once", async () => {
+    const { results, consoleMessages } = await devPage(fable.dir, "?case=ok");
+    expect(results.resolved).toBe(true);
+    expect(results.ran).toBe(1);
+    expect(runtimeErrors(consoleMessages)).toEqual([]);
+  });
+
+  test("warmUp resolves after a script error", async () => {
+    const { results } = await devPage(fable.dir, "?case=missing");
+    expect(results.resolved).toBe(true);
+    expect(results.ran).toBe(0);
+  });
+});
+
+describe("web-twodefs", () => {
+  let page;
+
+  beforeAll(async () => {
+    const fable = await compile("web-twodefs");
+    page = await devPage(fable.dir);
+  });
+
+  test("two definitions in one worker file answer in their own workers with their own results", () => {
+    const { first, second } = page.results;
+    expect(first).toMatchObject({ who: "first", value: 11, handlerInWorker: true, clientInWorker: true });
+    expect(second).toMatchObject({ who: "second", value: 20, handlerInWorker: true, clientInWorker: true });
+    expect(first.id).not.toBe(second.id);
+    expect(first.name).toBe(first.id);
+    expect(second.name).toBe(second.id);
+    expect(runtimeErrors(page.consoleMessages)).toEqual([]);
+  });
+
+  test("a worker file that references another worker file answers with its own handler and registers both definitions", () => {
+    const { referrer, cross } = page.results;
+    expect(referrer).toMatchObject({ who: "referrer", value: 110, handlerInWorker: true, clientInWorker: true });
+    expect(referrer.name).toBe(referrer.id);
+    // The request targets the first definition and runs in the referrer's worker. Its handler is registered there.
+    expect(cross).toMatchObject({ who: "first", value: 11, handlerInWorker: true, clientInWorker: true });
+    expect(cross.id).toBe(page.results.first.id);
+    expect(cross.name).toBe(referrer.id);
+    expect(runtimeErrors(page.consoleMessages)).toEqual([]);
+  });
+});
+
+describe("web-late", () => {
+  /** @type {Awaited<ReturnType<typeof compile>>} */
+  let fable;
+
+  beforeAll(async () => {
+    fable = await compile("web-late");
+  });
+
+  const cases = [
+    { place: "inside a function body", query: "function", who: "function", value: 11 },
+    { place: "inside lazy", query: "lazy", who: "lazy", value: 21 },
+    { place: "after a top-level await of a timer", query: "await", who: "await", value: 31 },
+  ];
+
+  describe.each(cases)("define $place", ({ query, who, value }) => {
+    test(
+      "the worker answers no handler and the request runs on the main thread with its own result",
+      { timeout: 30_000 },
+      async () => {
+        const { results: row, consoleMessages } = await devPage(fable.dir, `?case=${query}`);
+        expect(row).toMatchObject({ who, value, handlerInWorker: false, clientInWorker: false });
+        expect(errorsFor(consoleMessages, row.id, "has no handler registered")).toHaveLength(1);
+        expect(runtimeErrors(consoleMessages)).toHaveLength(1);
+      },
+    );
+  });
+});
+
+describe("web-shapes", () => {
+  let page;
+  /** @type {any[]} */
+  let rows;
+
+  beforeAll(async () => {
+    const fable = await compile("web-shapes");
+    page = await devPage(fable.dir);
+    rows = page.results;
+  });
+
+  describe.each([
+    { shape: "listMap", place: "List.map WebWorker.define" },
+    { shape: "loop", place: "a loop over two handlers" },
+    { shape: "twice", place: "a function value used twice" },
+  ])("$place", ({ shape }) => {
+    test("both definitions are ambiguous and answer on the main thread with their own results", () => {
+      const own = rows.filter((r) => r.shape === shape);
+      expect(own.map((r) => [r.who, r.value, r.handlerInWorker, r.clientInWorker])).toEqual([
+        ["h1", 11, false, false],
+        ["h2", 20, false, false],
+      ]);
+      // One call site gives one ID, and every start logs the error.
+      expect(own[0].id).toBe(own[1].id);
+      expect(errorsFor(page.consoleMessages, own[0].id, "more than once")).toHaveLength(2);
+    });
+  });
+
+  test("a function value used once from another file ends in no handler and answers on the main thread", () => {
+    const once = rows.find((r) => r.shape === "once");
+    expect(once).toMatchObject({ who: "once", value: 15, handlerInWorker: false, clientInWorker: false });
+    expect(errorsFor(page.consoleMessages, once.id, "has no handler registered")).toHaveLength(1);
+  });
+});
+
+describe("web-helpers", () => {
+  /** @type {Awaited<ReturnType<typeof compile>>} */
+  let fable;
+
+  beforeAll(async () => {
+    fable = await compile("web-helpers");
+  });
+
+  /** Every row ran on the main thread with the result of its own handler. */
+  const expectOwnResults = (rows, expected) => {
+    expect(rows.map((r) => [r.label, r.who, r.value, r.handlerInWorker, r.clientInWorker])).toEqual(
+      expected.map(([label, who, value]) => [label, who, value, false, false]),
+    );
+  };
+
+  describe("Vite dev server", () => {
+    /** @type {Awaited<ReturnType<typeof dev>>} */
+    let server;
+    const load = (rel) => withChromium((tools) => openPage(tools, server.url + rel));
+
+    beforeAll(async () => {
+      server = await dev(fable.dir);
+    });
+    afterAll(async () => {
+      await server?.close();
+    });
+
+    describe("a wrapper function", () => {
+      let page;
+
+      beforeAll(async () => {
+        page = await load("index.html");
+      });
+
+      test("called from two files marks both definitions ambiguous and each answers with its own result", () => {
+        const [a, b] = page.results;
+        expectOwnResults([a, b], [["A", "k1", 11], ["B", "k2", 12]]);
+        expect(a.id).toBe(b.id);
+        expect(errorsFor(page.consoleMessages, a.id, "more than once")).toHaveLength(2);
+      });
+
+      test("used once ends in no handler and answers on the main thread", () => {
+        const wrapped = rowOf(page.results, "wrapped");
+        expectOwnResults([wrapped], [["wrapped", "wrapped", 13]]);
+        expect(errorsFor(page.consoleMessages, wrapped.id, "has no handler registered")).toHaveLength(1);
+      });
+    });
+
+    describe("inline helpers", () => {
+      test("with the helper module on the page run on the main thread with their own results", async () => {
+        const { results, consoleMessages } = await load("with.html");
+        expectOwnResults(results, [
+          ["A", "inlineK1", 11],
+          ["B", "inlineK2", 12],
+          ["AMk", "inlineMkA", 110],
+          ["BMk", "inlineMkB", 210],
+        ]);
+        // Both copies of a call site run on the page, so the duplicate check logs before the inlining check can.
+        for (const id of [results[0].id, results[2].id]) {
+          expect(errorsFor(consoleMessages, id, "more than once")).toHaveLength(2);
+        }
+      });
+
+      test("without the helper module on the page run on the main thread with the inlined error", async () => {
+        const { results, consoleMessages } = await load("without.html");
+        expectOwnResults(results, [
+          ["B", "inlineK2", 12],
+          ["BMk", "inlineMkB", 210],
+        ]);
+        for (const row of results) {
+          expect(errorsFor(consoleMessages, row.id, "was inlined into another module")).toHaveLength(1);
+        }
+      });
+    });
+  });
+
+  describe("production build", () => {
+    /** @type {Record<string, Awaited<ReturnType<typeof preview>>>} */
+    const servers = {};
+
+    beforeAll(async () => {
+      for (const page of ["with", "without"]) {
+        await buildFromPage(fable.dir, `${page}.html`, `dist-${page}`);
+        servers[page] = await preview(fable.dir, { outDir: `dist-${page}` });
+      }
+    });
+    afterAll(async () => {
+      await Promise.all(Object.values(servers).map((s) => s.close()));
+    });
+
+    test("inline helpers with the helper module on the page are ambiguous and answer on the main thread with their own results", async () => {
+      const { results, consoleMessages } = await withChromium((tools) => openPage(tools, servers.with.url));
+      expectOwnResults(results, [
+        ["A", "inlineK1", 11],
+        ["B", "inlineK2", 12],
+        ["AMk", "inlineMkA", 110],
+        ["BMk", "inlineMkB", 210],
+      ]);
+      for (const id of [results[0].id, results[2].id]) {
+        expect(errorsFor(consoleMessages, id, "more than once")).toHaveLength(2);
+      }
+    });
+
+    // The documented exception. A production build cannot compare file names, and the page never runs
+    // the helper module, so the worker of the inlined definition loads the helper module and
+    // registers the helper's own definition under the shared ID. B and BMk can then be answered in a
+    // worker with the results of A and AMk. The test only asserts that both requests settle and that the
+    // reply is one of the two handlers' results.
+    test("inline helpers without the helper module on the page never hang and the reply can come from the helper's own definition", async () => {
+      const { results } = await withChromium((tools) => openPage(tools, servers.without.url));
+      expect(results.map((r) => r.label)).toEqual(["B", "BMk"]);
+      expect(rowOf(results, "B").who).toMatch(/^inlineK[12]$/);
+      expect(rowOf(results, "BMk").who).toMatch(/^inlineMk[AB]$/);
+    });
+  });
+});
+
+describe("web-ownproto", () => {
+  let page;
+
+  beforeAll(async () => {
+    const fable = await compile("web-ownproto");
+    page = await devPage(fable.dir);
+  });
+
+  test("the page gets only the replies of the worker's own protocol", () => {
+    expect(page.results).toEqual([
+      { own: true, echo: "hello" },
+      { own: true, echo: { note: "untagged" } },
+      { own: true, echo: { id: 1, target: "x", req: 2 } },
+    ]);
+  });
+
+  test("no tagged runtime reply arrives and the runtime logs no error", () => {
+    expect(page.results.filter((m) => "fableWebWorker" in m)).toEqual([]);
+    expect(runtimeErrors(page.consoleMessages)).toEqual([]);
+  });
+});
