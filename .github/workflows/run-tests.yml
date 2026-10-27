@@ -7,7 +7,12 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Windows runners cost more Actions minutes, so the Windows leg runs on pull requests only.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest", "windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -17,14 +22,34 @@ jobs:
         with:
           node-version: 22
       - run: dotnet tool restore
-      - run: ./build.sh format-check
-      - run: xvfb-run -a ./build.sh test
-      - run: ./build.sh pack --version 0.1.0-ci.${{ github.run_number }} --output artifacts/ci
-      - run: ./build.sh pack --timestamp 20261027T093012 --output artifacts/ts
-      - run: test -f artifacts/ts/Fable.WebWorker.0.1.0-local.20261027.t093012.nupkg
+      - name: Install the browser for the integration tests
+        working-directory: tests/integration
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: ./build.sh format-check
+      - name: Test (Linux, Electron under xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a ./build.sh test
+      - name: Test (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: build.cmd test
+      - name: Pack
+        if: runner.os == 'Linux'
+        run: ./build.sh pack --version 0.1.0-ci.${{ github.run_number }} --output artifacts/ci
+      - name: Pack with a fixed timestamp
+        if: runner.os == 'Linux'
+        run: |
+          ./build.sh pack --timestamp 20261027T093012 --output artifacts/ts
+          test -f artifacts/ts/Fable.WebWorker.0.1.0-local.20261027.t093012.nupkg
       - name: Pack refuses an existing version
+        if: runner.os == 'Linux'
         run: if ./build.sh pack --timestamp 20261027T093012 --output artifacts/ts; then echo 'pack did not refuse an existing version'; exit 1; fi
       - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
         with:
           name: packages
           path: artifacts/ci/*.nupkg
