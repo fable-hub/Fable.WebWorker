@@ -397,12 +397,17 @@ type WebWorker =
     /// Starts the worker of a definition and returns a client for it. Requests and results cross the
     /// worker boundary by structured clone, so do not change a request before its promise settles.
     ///
-    /// The client falls back to the main thread when the definition has no constructor, the page has no
-    /// Worker, the constructor throws, the worker reports a script error, the worker answers that it
-    /// has no handler or an ambiguous one, a reply carries another protocol version, or a reply cannot be
-    /// deserialized. A fallback after the start logs a console error, reruns
-    /// the pending requests on the main thread and sends later requests there too. A handler may
-    /// therefore run twice for the same request, so keep handlers free of effects that cannot repeat.
+    /// The client runs on the main thread from the start when the definition has no constructor, the
+    /// page has no Worker, define ran more than once on the page for the same worker ID (a hot-reload
+    /// rerun of the same module does not count), or the dev flag is set and the dev server inlined the
+    /// definition into another module. The last two cases log a console error.
+    ///
+    /// After the start the client falls back to the main thread when the constructor throws, the worker
+    /// reports a script error, the worker answers that it has no handler or an ambiguous one, a reply
+    /// carries another protocol version, or a reply cannot be deserialized (onmessageerror). A fallback
+    /// after the start logs a console error, reruns the pending requests on the main thread and sends
+    /// later requests there too. A handler may therefore run twice for the same request, so keep
+    /// handlers free of effects that cannot repeat.
     ///
     /// A worker that a browser kills without an event is not detected, and requests have no timeout.
     /// An explicit constructor has to return a fresh worker that runs this runtime. A script without the
@@ -438,7 +443,7 @@ type WebWorker =
                 JS.console.error (
                     "Fable.WebWorker: WebWorker.define for the worker "
                     + def.Id
-                    + " was inlined into another module by an inline helper. That is not supported, so the definition runs on the main thread."
+                    + " was inlined into another module by an inline helper. That is not supported, so the definition runs on the main thread. If this is a build made with vite build, check that NODE_ENV is production or unset, because Vite sets its DEV flag from it."
                 )
 
                 mainThread
