@@ -7,6 +7,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Fable.WebWorker.CompilerPlugins.Tests/Fable.WebWorker.CompilerPlugins.Tests.fsproj" />
+    <Project Path="tests/Fable.WebWorker.RuntimeTests/Fable.WebWorker.RuntimeTests.fsproj" />
   </Folder>
   <Project Path="src/Fable.WebWorker.CompilerPlugins/Fable.WebWorker.CompilerPlugins.fsproj" />
   <Project Path="src/Fable.WebWorker/Fable.WebWorker.fsproj" />

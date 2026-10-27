@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>netstandard2.0</TargetFramework>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="Vitest.fs" />
+        <Compile Include="Stubs.fs" />
+        <Compile Include="Runtime.test.fs" />
+        <Compile Include="Worker.test.fs" />
+        <Compile Include="ForeignState.test.fs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fable.WebWorker\Fable.WebWorker.fsproj" />
+    </ItemGroup>
+</Project>

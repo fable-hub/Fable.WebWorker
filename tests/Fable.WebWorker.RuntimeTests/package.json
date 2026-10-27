@@ -1,0 +1,12 @@
+{
+  "name": "fable-webworker-runtime-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pretest": "dotnet fable . -o out --exclude Fable.WebWorker.CompilerPlugins --noCache",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^5.0.5"
+  }
+}
