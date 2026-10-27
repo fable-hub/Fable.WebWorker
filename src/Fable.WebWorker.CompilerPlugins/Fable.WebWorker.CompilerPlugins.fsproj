@@ -4,7 +4,9 @@
     <TargetFramework>netstandard2.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Plugin.fs" />
+    <Compile Include="WorkerId.fs" />
+    <Compile Include="MemberShape.fs" />
+    <Compile Include="WorkerFactoryAttribute.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Fable.AST" />
