@@ -2,9 +2,11 @@
 
 ## Requirements
 
-* .NET SDK 10 (`global.json` allows any 10.0.x from 10.0.100)
+* .NET SDK 10 (`global.json` sets 10.0.100 with `rollForward` `latestMinor`, which accepts any 10.x from 10.0.100)
 * Node.js 22 and npm
 * The local dotnet tools: run `dotnet tool restore` once. They are Fable 5.24.0 and fantomas.
+* The Playwright Chromium browser for the integration tests: run `cd tests/integration && npm ci && npx playwright install chromium` once.
+* On Linux, the Electron tests need a display. Run `xvfb-run -a ./build.sh test` there. Without a display the runner skips them.
 
 ## Build commands
 
@@ -41,10 +43,10 @@ fantomas formats `src`, `tests`, `build` and the `.fs` files of `playground` (li
 
 ## Fable watch and plugin changes
 
-The playground runs Fable against the packages' sources. These points apply to every project that loads the plugin:
+The playground and the test projects in this repository run Fable against the packages' sources, so they load the plugin from the plugin project. These points apply to such projects:
 
 * `fable watch` keeps the plugin it loaded at startup. After a change to the plugin source, restart watch. The restart rebuilds the plugin, so no separate build step is needed.
 * Watch uses the plugin from `bin/Debug`. A one-shot `dotnet fable` run uses `bin/Release`.
 * On Windows, a rebuild while watch is running fails because `fable.exe` locks the DLL. Linux does not lock it, but watch still keeps the old plugin.
 * A renamed worker file leaves its old output file behind until you clean the output folder.
-* Fable must never compile the plugin project. Pass `--exclude Fable.WebWorker.CompilerPlugins` to every Fable command. The plugin package contains a DLL only and has no `fable/` folder for the same reason.
+* Fable must never compile the plugin project. Pass `--exclude Fable.WebWorker.CompilerPlugins` to every Fable command of a project that references the plugin project from source in this repository (the playground and the test projects). For the same reason the plugin package contains a DLL only and has no `fable/` folder, so a consumer of the NuGet package needs no `--exclude`.

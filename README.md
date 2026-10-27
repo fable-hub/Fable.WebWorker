@@ -31,7 +31,7 @@ The last line of the pack output names the version. [CONTRIBUTING.md](CONTRIBUTI
 Requirements:
 
 * Fable 5.24.0. Older Fable versions are not supported and the plugin does not load on them. Newer versions are untested.
-* Vite 7 or 8. The tests run on Vite 8. Earlier checks on Vite 7 bundled the same constructor form. The facts in [Fast Refresh](#fast-refresh) are for Vite 8 with `@vitejs/plugin-react` 6, and Vite 7 with plugin-react 5 is untested there.
+* Vite 8. The tests run on Vite 8. Vite 7 is untested. The facts in [Fast Refresh](#fast-refresh) are for Vite 8 with `@vitejs/plugin-react` 6.
 * Fable's JavaScript or TypeScript output.
 
 ## Usage
@@ -108,13 +108,13 @@ let PrimeCounter () =
     ]
 ```
 
-The hook has the signature `useWebWorker (def: WorkerDef<'Req,'Res>) : WorkerDef<'Req,'Res> * ('Req -> JS.Promise<'Res>)`. It starts the client in an effect keyed on the definition and terminates it when the component unmounts. The returned `dispatch` is stable between renders. A request that arrives before the effect has run, or after a fallback, runs on the main thread.
+The hook has the signature `useWebWorker (def: WorkerDef<'Req,'Res>) : WorkerDef<'Req,'Res> * ('Req -> JS.Promise<'Res>)`. It starts the client in an effect keyed on the definition and terminates it when the component unmounts. The returned `dispatch` is stable between renders. A request that arrives before the effect has started the worker for the current definition (also right after the definition changed), or after a fallback, runs on the main thread.
 
 Pass a module-level value such as `Primes.Worker`. A definition created during rendering is a new value on every render and would start a new worker each time.
 
 ## What the plugin emits
 
-The attribute `[<WorkerFactory>]` sits on `WebWorker.define`. When a call leaves out the optional constructor argument, the plugin appends one. For JavaScript output the expression is (formatted here over several lines):
+The attribute `[<WorkerFactory>]` sits on `WebWorker.define`. When a call leaves out the optional constructor argument, the plugin appends one. For JavaScript output compiled without `-o`, the expression is (formatted here over several lines):
 
 ```js
 Object.assign(
@@ -123,7 +123,7 @@ Object.assign(
 )
 ```
 
-TypeScript output differs in two places. The dev flag reads `(import.meta as any).env?.DEV`, because `import.meta.env` is not on TypeScript's `ImportMeta` type without Vite's client types. The whole expression is wrapped as `(Object.assign(...) as any)`, because under `strictNullChecks` its intersection type does not fit the optional constructor parameter. The `new Worker(new URL(...))` part is the same text in both languages.
+TypeScript output differs in two places. The dev flag reads `(import.meta as any).env?.DEV`, because `import.meta.env` is not on TypeScript's `ImportMeta` type without Vite's client types. The whole expression is wrapped as `(Object.assign(...) as any)`, because under `strictNullChecks` its intersection type does not fit the optional constructor parameter. The `new Worker(new URL(...))` part is the same text in both languages. The example below is for output compiled with `-o` and `--lang typescript`, so the file name ends in `.ts`.
 
 ```ts
 (Object.assign(
@@ -203,13 +203,19 @@ Requests and replies are tagged messages. A request is `{ fableWebWorker: 1, id,
 
 The client falls back to the main thread in these cases:
 
+* The definition has no constructor. `define` logs a console warning when it runs without the plugin.
 * The page has no `Worker` global.
+* `define` ran more than once on the page for one worker ID, for example in a loop, in `List.map WebWorker.define` or through a function value used twice (the duplicate-ID check). A hot-reload rerun of the same module does not count.
+* The dev server inlined `define` into another module (the inlining check, which runs only when `import.meta.env.DEV` is true).
 * The constructor throws.
 * The worker reports a script error.
 * The worker answers "no handler" or "ambiguous".
 * A reply carries a protocol version the page does not speak.
+* A reply cannot be deserialized (the worker's `onmessageerror` event).
 
-A fallback logs a console error that names the likely cause. It terminates the worker, then runs the request that triggered it, all other pending requests and every later request on the main thread. Only an error in the handler itself rejects a promise. A worker that fails to start does not reject anything.
+The first four cases are decided in `WebWorker.start`, before any worker exists, so every request of that client runs on the main thread. A missing `Worker` global logs nothing. The other cases log a console message that names the likely cause. A fallback after the start terminates the worker, then runs the request that triggered it, all other pending requests and every later request on the main thread.
+
+`Dispatch` rejects its promise when the handler throws or rejects. It also rejects when `postMessage` throws a `DataCloneError` for the request, and when the worker cannot clone the result. A fallback does not reject a promise, and neither does a worker that fails to start.
 
 Notes on what a handler may assume:
 
@@ -248,6 +254,8 @@ export default defineConfig({
 ```
 
 An Electron app that loads the production build from `file://` also needs `base: './'`.
+
+Build the production bundle with `NODE_ENV` unset or set to `production`. A build with `NODE_ENV=development` or `NODE_ENV=test` is a Vite development build, so `import.meta.env.DEV` is true in it. The runtime then reports every definition as inlined and runs it on the main thread.
 
 ### Fast Refresh
 
@@ -293,10 +301,10 @@ The messages below start with `Fable.WebWorker:` in the console.
 
 | Message | Meaning |
 |---|---|
-| the compiler plugin did not run, so the worker runs on the main thread | The definition has no constructor. Fable skipped the plugin (it prints "Skipping Fable plugins" in environments that cannot load them) or the project does not reference the package. |
+| the compiler plugin did not run, so the worker runs on the main thread | The definition has no constructor. Fable skipped the plugin (it prints "Skipping Fable plugins" in environments that cannot load them). |
 | the worker ... has no handler registered for this definition | The worker started but holds no handler for this ID. Common causes: `define` is not at module level, `define` sits in a wrapper or `inline` helper from another file, or the worker file changed after the page loaded (reload the page). |
 | the worker ... has one call site that ran WebWorker.define more than once | Duplicate IDs. Look for a wrapper, a loop, `List.map WebWorker.define` or an `inline` helper that is used twice. |
-| WebWorker.define for the worker ... was inlined into another module by an inline helper | The dev server found an `inline` helper around `define`. Call `define` directly. |
+| WebWorker.define for the worker ... was inlined into another module by an inline helper | The dev server found an `inline` helper around `define`. Call `define` directly. A production bundle built with `NODE_ENV=development` or `NODE_ENV=test` reports every definition this way (see [Vite setup](#vite-setup)). |
 | worker script error | The worker file failed to load or threw while loading. The message that follows has the reason. A Fast Refresh wrapper gives `window is not defined`. |
 | the worker constructor threw | `new Worker` failed, for example because of a content security policy. |
 | protocol version mismatch | The page and the worker use different copies of the runtime with different protocol versions. |
