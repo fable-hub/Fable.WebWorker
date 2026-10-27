@@ -1,0 +1,10 @@
+<Project>
+    <PropertyGroup>
+        <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
+        <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    </PropertyGroup>
+    <ItemGroup>
+        <!-- Every project uses the FSharp.Core version from Directory.Packages.props, and no package lists it as a dependency. -->
+        <PackageReference Include="FSharp.Core" PrivateAssets="all" />
+    </ItemGroup>
+</Project>

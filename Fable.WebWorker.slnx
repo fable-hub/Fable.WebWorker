@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/build/">
+    <Project Path="build/Build.fsproj" />
+  </Folder>
+  <Folder Name="/playground/">
+    <Project Path="playground/Playground.fsproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Fable.WebWorker.CompilerPlugins.Tests/Fable.WebWorker.CompilerPlugins.Tests.fsproj" />
+  </Folder>
+  <Project Path="src/Fable.WebWorker.CompilerPlugins/Fable.WebWorker.CompilerPlugins.fsproj" />
+  <Project Path="src/Fable.WebWorker/Fable.WebWorker.fsproj" />
+  <Project Path="src/Feliz.UseWebWorker/Feliz.UseWebWorker.fsproj" />
+</Solution>

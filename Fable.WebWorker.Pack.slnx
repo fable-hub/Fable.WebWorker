@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Fable.WebWorker.CompilerPlugins/Fable.WebWorker.CompilerPlugins.fsproj" />
+  <Project Path="src/Fable.WebWorker/Fable.WebWorker.fsproj" />
+  <Project Path="src/Feliz.UseWebWorker/Feliz.UseWebWorker.fsproj" />
+</Solution>

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <Description>React hook for Fable.WebWorker, for use with Feliz</Description>
+        <TargetFramework>netstandard2.0</TargetFramework>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="UseWebWorker.fs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="**\*.fsproj; **\*.fs" Exclude="bin\**; obj\**; **\*.fs.js" PackagePath="fable\" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Fable.WebWorker\Fable.WebWorker.fsproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Feliz" />
+    </ItemGroup>
+</Project>

@@ -1,0 +1,50 @@
+# Contributing
+
+## Requirements
+
+* .NET SDK 10 (`global.json` allows any 10.0.x from 10.0.100)
+* Node.js 22 and npm
+* The local dotnet tools: run `dotnet tool restore` once. They are Fable 5.24.0 and fantomas.
+
+## Build commands
+
+The build runner is an F# console project in `build/`. `build.sh` (Linux and macOS) and `build.cmd` (Windows) start it from the repository root.
+
+```
+./build.sh test
+./build.sh pack
+./build.sh pack --timestamp 20261027T093012
+./build.sh pack --version 0.0.0-test --output some/folder
+./build.sh format
+./build.sh format-check
+```
+
+`test` runs `dotnet test` for every `tests/**/*.Tests.fsproj`. It also runs `npm test` in every folder under `tests/` whose `package.json` has a `scripts.test` entry (after `npm ci` when a `package-lock.json` exists, otherwise `npm install`). The runner skips the folders `node_modules` and `fixtures`. The command exits with a non-zero code when any of them fails.
+
+## Local feed
+
+`pack` builds `Fable.WebWorker.Pack.slnx` in Release mode and writes the packages to `artifacts/feed`, or to the folder given with `--output`. A relative `--output` path starts at the repository root.
+
+Every pack gets a new version, `0.1.0-local.<yyyyMMdd>.t<HHmmss>` from the current UTC time. The `t` before the time part is required, because SemVer rejects a numeric prerelease part with a leading zero (`093012`). `--timestamp yyyyMMddTHHmmss` fixes the time. `--version` replaces the whole version, which must be a normalized SemVer version with three numeric parts, such as `1.2.3`. CI uses `0.1.0-ci.<run number>` and the package tests use `0.0.0-test`.
+
+NuGet caches a package by ID and version in the global packages folder, so a repacked version would give consumers the old content. The runner prints an error and exits with code 1 when the output folder already holds a package with the requested version. Pack again without `--timestamp` to get a new version. The last line of a successful run is `Packed version <version> to <folder>`.
+
+Git ignores `artifacts/`.
+
+## Formatting
+
+fantomas formats `src`, `tests`, `build` and `playground/Main.fs`. The settings are in `.editorconfig`. CI runs `./build.sh format-check`, so run `./build.sh format` before you push.
+
+## Lock files
+
+`src/*`, `build/` and `tests/Fable.WebWorker.CompilerPlugins.Tests` restore with a `packages.lock.json`. Commit changes to these files together with the change in package versions. `Directory.Packages.props` sets the versions.
+
+## Fable watch and plugin changes
+
+The playground runs Fable against the packages' sources. These points apply to every project that loads the plugin:
+
+* `fable watch` keeps the plugin it loaded at startup. After a change to the plugin source, restart watch. The restart rebuilds the plugin, so no separate build step is needed.
+* Watch uses the plugin from `bin/Debug`. A one-shot `dotnet fable` run uses `bin/Release`.
+* On Windows, a rebuild while watch is running fails because `fable.exe` locks the DLL. Linux does not lock it, but watch still keeps the old plugin.
+* A renamed worker file leaves its old output file behind until you clean the output folder.
+* Fable must never compile the plugin project. Pass `--exclude Fable.WebWorker.CompilerPlugins` to every Fable command. The plugin package contains a DLL only and has no `fable/` folder for the same reason.

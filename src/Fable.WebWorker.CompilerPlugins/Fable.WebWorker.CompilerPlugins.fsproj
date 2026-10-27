@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Fable compiler plugin that gives web workers a stable URL without string paths</Description>
+    <TargetFramework>netstandard2.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Plugin.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Fable.AST" />
+  </ItemGroup>
+</Project>

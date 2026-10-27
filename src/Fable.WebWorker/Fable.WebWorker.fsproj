@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <Description>Runtime for Fable web workers that need no string paths</Description>
+        <TargetFramework>netstandard2.0</TargetFramework>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="WebWorker.fs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="**\*.fsproj; **\*.fs" Exclude="bin\**; obj\**; **\*.fs.js" PackagePath="fable\" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Fable.WebWorker.CompilerPlugins\Fable.WebWorker.CompilerPlugins.fsproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Fable.Core" />
+        <PackageReference Include="Fable.Promise" />
+    </ItemGroup>
+</Project>

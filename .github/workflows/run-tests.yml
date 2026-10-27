@@ -1,0 +1,30 @@
+name: Run tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: dotnet tool restore
+      - run: ./build.sh format-check
+      - run: xvfb-run -a ./build.sh test
+      - run: ./build.sh pack --version 0.1.0-ci.${{ github.run_number }} --output artifacts/ci
+      - run: ./build.sh pack --timestamp 20261027T093012 --output artifacts/ts
+      - run: test -f artifacts/ts/Fable.WebWorker.0.1.0-local.20261027.t093012.nupkg
+      - name: Pack refuses an existing version
+        run: if ./build.sh pack --timestamp 20261027T093012 --output artifacts/ts; then echo 'pack did not refuse an existing version'; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts/ci/*.nupkg
