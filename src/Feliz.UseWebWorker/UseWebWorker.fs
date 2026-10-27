@@ -1,4 +1,59 @@
 namespace Feliz
 
+open Fable.Core
+open Fable.WebWorker
+
+[<AutoOpen>]
 module UseWebWorker =
-    ()
+
+    // A handler written in JavaScript or TypeScript may return a plain value.
+    [<Emit("Promise.resolve($0)")>]
+    let private asPromise (p: JS.Promise<'T>) : JS.Promise<'T> = jsNative
+
+    type React with
+
+        /// Starts the worker of a definition while the component is mounted and returns the definition
+        /// together with a function that sends one request.
+        ///
+        /// Pass a module-level value such as `Primes.Worker`. A definition that is created during
+        /// rendering is a new value on every render and starts a new worker each time.
+        ///
+        /// The returned function keeps its identity while the definition stays the same. A request that
+        /// arrives before the effect has run, or after the client fell back to the main thread, runs the
+        /// handler on the main thread. A handler that throws synchronously gives a rejected promise.
+        ///
+        /// When the component unmounts, the hook calls Terminate on the client. Requests that are still
+        /// pending stay unsettled.
+        [<Hook>]
+        static member useWebWorker(def: WorkerDef<'Req, 'Res>) : WorkerDef<'Req, 'Res> * ('Req -> JS.Promise<'Res>) =
+            let clientRef = React.useRef<WorkerClient<'Req, 'Res> option> None
+
+            React.useEffect (
+                (fun () ->
+                    clientRef.current <- Some(WebWorker.start def)
+
+                    fun () ->
+                        match clientRef.current with
+                        | Some client -> client.Terminate()
+                        | None -> ()
+
+                        clientRef.current <- None
+                ),
+                [| box def |]
+            )
+
+            let dispatch =
+                React.useCallback (
+                    (fun (req: 'Req) ->
+                        match clientRef.current with
+                        | Some client -> client.Dispatch req
+                        | None ->
+                            try
+                                asPromise (def.Handle req)
+                            with e ->
+                                Promise.reject e
+                    ),
+                    [| box def |]
+                )
+
+            def, dispatch

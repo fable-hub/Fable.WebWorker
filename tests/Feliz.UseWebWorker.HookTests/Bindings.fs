@@ -1,0 +1,35 @@
+/// Minimal bindings for the parts of vitest and @testing-library/react that the tests use.
+module Bindings
+
+open Fable.Core
+open Feliz
+
+type Matchers =
+    abstract toBe: obj -> unit
+
+type RenderResult =
+    abstract rerender: ReactElement -> unit
+    abstract unmount: unit -> unit
+
+[<Import("test", "vitest")>]
+let test (name: string) (body: unit -> unit) : unit = jsNative
+
+[<Import("test", "vitest")>]
+let testAsync (name: string) (body: unit -> JS.Promise<unit>) : unit = jsNative
+
+[<Import("describe", "vitest")>]
+let describe (name: string) (body: unit -> unit) : unit = jsNative
+
+[<Import("afterEach", "vitest")>]
+let afterEach (body: unit -> unit) : unit = jsNative
+
+[<Import("expect", "vitest")>]
+let expect (actual: obj) : Matchers = jsNative
+
+/// Renders an element into a new container and flushes its effects.
+[<Import("render", "@testing-library/react")>]
+let render (element: ReactElement) : RenderResult = jsNative
+
+/// Unmounts everything that render mounted.
+[<Import("cleanup", "@testing-library/react")>]
+let cleanup () : unit = jsNative

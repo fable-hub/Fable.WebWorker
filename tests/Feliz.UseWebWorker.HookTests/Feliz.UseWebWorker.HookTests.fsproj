@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>netstandard2.0</TargetFramework>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="Bindings.fs" />
+        <Compile Include="Hook.test.fs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Feliz.UseWebWorker\Feliz.UseWebWorker.fsproj" />
+    </ItemGroup>
+</Project>
