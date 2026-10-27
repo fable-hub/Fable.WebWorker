@@ -14,15 +14,22 @@ export default async function setup() {
   const feed = path.join(runDir, "feed");
   fs.mkdirSync(feed, { recursive: true });
 
-  const windows = process.platform === "win32";
-  const script = path.join(repoRoot, windows ? "build.cmd" : "build.sh");
-  const args = ["pack", "--version", testVersion, "--output", feed];
-  const result = windows
-    ? await run("cmd", ["/c", script, ...args], { cwd: repoRoot, env: dotnetEnv() })
-    : await run(script, args, { cwd: repoRoot, env: dotnetEnv() });
+  // FWW_PREPACKED_FEED points to a folder that already holds the 0.0.0-test packages. Parallel test
+  // runs use it so that they do not build the same projects at the same time.
+  const prepacked = process.env.FWW_PREPACKED_FEED;
+  if (prepacked) {
+    fs.cpSync(prepacked, feed, { recursive: true });
+  } else {
+    const windows = process.platform === "win32";
+    const script = path.join(repoRoot, windows ? "build.cmd" : "build.sh");
+    const args = ["pack", "--version", testVersion, "--output", feed];
+    const result = windows
+      ? await run("cmd", ["/c", script, ...args], { cwd: repoRoot, env: dotnetEnv() })
+      : await run(script, args, { cwd: repoRoot, env: dotnetEnv() });
 
-  if (result.exitCode !== 0) {
-    throw new Error(`build pack exited with code ${result.exitCode}\n${result.log}`);
+    if (result.exitCode !== 0) {
+      throw new Error(`build pack exited with code ${result.exitCode}\n${result.log}`);
+    }
   }
 
   process.env.FWW_RUN_DIR = runDir;
