@@ -1,0 +1,10 @@
+<Project>
+    <PropertyGroup>
+        <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageVersion Include="Fable.Core" Version="5.2.0" />
+        <PackageVersion Include="FSharp.Core" Version="10.1.301" />
+        <PackageVersion Include="Fable.WebWorker" Version="0.0.0-test" />
+    </ItemGroup>
+</Project>

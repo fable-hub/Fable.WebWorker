@@ -83,6 +83,30 @@ export async function compileFixture(name, opts = {}) {
 }
 
 /**
+ * Copies tests/fixtures/<name> into the run folder and packs it with dotnet pack into the run
+ * feed. Fixtures compiled afterwards can reference the package by its id and the test version.
+ * @param {string} name
+ * @returns {Promise<{ exitCode: number, log: string }>}
+ */
+export async function packFixture(name) {
+  const runDir = runEnv("FWW_RUN_DIR");
+  const feed = runEnv("FWW_FEED");
+  const source = path.join(fixturesRoot, name);
+  if (!fs.existsSync(source)) {
+    throw new Error(`Fixture ${name} not found at ${source}`);
+  }
+
+  const dir = path.join(runDir, "fixtures", `${name}-pack-${++counter}`);
+  copyDir(source, dir);
+  fs.writeFileSync(path.join(dir, "nuget.config"), nugetConfig(feed));
+  fs.copyFileSync(path.join(repoRoot, "global.json"), path.join(dir, "global.json"));
+
+  const env = dotnetEnv({ NUGET_PACKAGES: path.join(runDir, "nuget-packages") });
+  const result = await run("dotnet", ["pack", onlyProject(dir), "--output", feed], { cwd: dir, env });
+  return { exitCode: result.exitCode, log: `> dotnet pack\n${result.log}` };
+}
+
+/**
  * Runs the same dotnet fable command again in the fixture copy, after the test
  * edited files there. The emitted files of the first run stay in the output folder.
  * @param {CompiledFixture} compiled
