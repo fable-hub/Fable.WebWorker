@@ -23,7 +23,7 @@ let Usage =
 Commands:
   test                          Run dotnet test and npm test for every test project under tests/
   pack [options]                Pack the three packages into a local feed
-  format                        Format src, tests, build and playground/Main.fs with fantomas
+  format                        Format src, tests, build and the playground sources with fantomas
   format-check                  Check formatting with fantomas without changing files
 
 Options for pack:
@@ -204,7 +204,13 @@ module Pack =
 
 module Format =
 
-    let private targets = [ "src"; "tests"; "build"; "playground/Main.fs" ]
+    let private targets = [
+        "src"
+        "tests"
+        "build"
+        "playground/Main.fs"
+        "playground/Primes.worker.fs"
+    ]
 
     let format () =
         run "." "dotnet" ("fantomas" :: targets)

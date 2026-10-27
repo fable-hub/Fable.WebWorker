@@ -33,7 +33,7 @@ Git ignores `artifacts/`.
 
 ## Formatting
 
-fantomas formats `src`, `tests`, `build` and `playground/Main.fs`. The settings are in `.editorconfig`. CI runs `./build.sh format-check`, so run `./build.sh format` before you push.
+fantomas formats `src`, `tests`, `build` and the `.fs` files of `playground` (listed one by one, because a Fable run writes `.fs` files of packages into `playground/output`). The settings are in `.editorconfig`. CI runs `./build.sh format-check`, so run `./build.sh format` before you push.
 
 ## Lock files
 
