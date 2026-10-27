@@ -40,11 +40,19 @@ async function waitForServer(url, proc, timeoutMs) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (proc.exited()) throw new Error(`vite exited before it served ${url}\n${proc.log()}`);
+    /** @type {Response | undefined} */
+    let res;
     try {
-      const res = await fetch(url);
-      if (res.ok) return;
+      res = await fetch(url);
     } catch {
       // The server is not up yet.
+    }
+    if (res?.ok) return;
+    if (res) {
+      // A server that answers with an error keeps answering with it, so waiting longer only hides the reason.
+      const body = await res.text();
+      await proc.stop();
+      throw new Error(`vite answered ${res.status} for ${url}\n${body.slice(0, 2000)}\n${proc.log()}`);
     }
     await new Promise((r) => setTimeout(r, 200));
   }
@@ -116,7 +124,7 @@ async function serve(dir, command, extraArgs) {
     );
     const url = `http://127.0.0.1:${port}/`;
     try {
-      await waitForServer(url, proc, 60_000);
+      await waitForServer(url, proc, 20_000);
     } catch (err) {
       if (attempt < 3 && proc.exited() && /Port \d+ is already in use/.test(proc.log())) continue;
       throw err;

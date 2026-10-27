@@ -10,7 +10,11 @@ import { dotnetEnv, run } from "./proc.mjs";
  * FWW_KEEP=1 keeps the run folder after the run.
  */
 export default async function setup() {
-  const runDir = path.join(os.tmpdir(), `fable-webworker-it-${Date.now()}-${process.pid}`);
+  // GitHub's Windows runners report the temp folder by its 8.3 short name (C:\Users\RUNNER~1\...), and
+  // the Vite dev server refuses to serve any path with such a segment. fs.realpathSync.native returns
+  // the long name.
+  const tmp = fs.realpathSync.native(os.tmpdir());
+  const runDir = path.join(tmp, `fable-webworker-it-${Date.now()}-${process.pid}`);
   const feed = path.join(runDir, "feed");
   fs.mkdirSync(feed, { recursive: true });
 
