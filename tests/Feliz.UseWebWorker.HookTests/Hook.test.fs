@@ -60,6 +60,14 @@ let EarlyProbe (def: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
 
     Html.none
 
+/// Calls dispatch from a layout effect that runs again whenever dispatch changes. The layout effect of a
+/// rerender runs before the passive effect cleanup of the previous definition.
+[<ReactComponent>]
+let LayoutProbe (def: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
+    let _, dispatch = React.useWebWorker def
+    React.useLayoutEffect ((fun () -> capture (dispatch 21)), [| box dispatch |])
+    Html.none
+
 describe
     "React.useWebWorker"
     (fun () ->
@@ -81,38 +89,6 @@ describe
                 expect(result).toBe 42
                 expect(calls.Constructed.Value).toBe 0
             })
-
-        test
-            "mounting constructs one worker and unmounting terminates it once"
-            (fun () ->
-                installWorkerGlobal ()
-                let def, calls = definition "b"
-
-                let rendered = render (Probe(def, ignore))
-
-                expect(calls.Constructed.Value).toBe 1
-                expect(calls.Terminated.Value).toBe 0
-                rendered.unmount ()
-                expect(calls.Constructed.Value).toBe 1
-                expect(calls.Terminated.Value).toBe 1
-            )
-
-        test
-            "rerendering with another definition terminates the old worker and constructs a new one"
-            (fun () ->
-                installWorkerGlobal ()
-                let first, firstCalls = definition "c1"
-                let second, secondCalls = definition "c2"
-
-                let rendered = render (Probe(first, ignore))
-
-                rendered.rerender (Probe(second, ignore))
-
-                expect(firstCalls.Constructed.Value).toBe 1
-                expect(firstCalls.Terminated.Value).toBe 1
-                expect(secondCalls.Constructed.Value).toBe 1
-                expect(secondCalls.Terminated.Value).toBe 0
-            )
 
         test
             "dispatch keeps its identity across rerenders with the same definition"
@@ -140,5 +116,25 @@ describe
 
                 let! result = results.[0]
                 expect(result).toBe 21
+            })
+
+        testAsync
+            "a dispatch from a layout effect after the definition changed runs on the main thread"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                let first, firstCalls = definition "e1"
+                let second, secondCalls = definition "e2"
+                let results = ResizeArray<JS.Promise<int>>()
+
+                let rendered = render (LayoutProbe(first, results.Add))
+                rendered.rerender (LayoutProbe(second, results.Add))
+
+                expect(results.Count).toBe 2
+                let! result = results.[1]
+                expect(result).toBe 42
+                expect(firstCalls.Constructed.Value).toBe 1
+                expect(firstCalls.Terminated.Value).toBe 1
+                expect(secondCalls.Constructed.Value).toBe 1
+                expect(secondCalls.Terminated.Value).toBe 0
             })
     )

@@ -19,22 +19,24 @@ module UseWebWorker =
         /// rendering is a new value on every render and starts a new worker each time.
         ///
         /// The returned function keeps its identity while the definition stays the same. A request that
-        /// arrives before the effect has run, or after the client fell back to the main thread, runs the
-        /// handler on the main thread. A handler that throws synchronously gives a rejected promise.
+        /// arrives before the effect has started the worker for the current definition, or after the client
+        /// fell back to the main thread, runs the handler on the main thread. A handler that throws
+        /// synchronously gives a rejected promise.
         ///
         /// When the component unmounts, the hook calls Terminate on the client. Requests that are still
         /// pending stay unsettled.
         [<Hook>]
         static member useWebWorker(def: WorkerDef<'Req, 'Res>) : WorkerDef<'Req, 'Res> * ('Req -> JS.Promise<'Res>) =
-            let clientRef = React.useRef<WorkerClient<'Req, 'Res> option> None
+            let clientRef =
+                React.useRef<(WorkerDef<'Req, 'Res> * WorkerClient<'Req, 'Res>) option> None
 
             React.useEffect (
                 (fun () ->
-                    clientRef.current <- Some(WebWorker.start def)
+                    clientRef.current <- Some(def, WebWorker.start def)
 
                     fun () ->
                         match clientRef.current with
-                        | Some client -> client.Terminate()
+                        | Some(_, client) -> client.Terminate()
                         | None -> ()
 
                         clientRef.current <- None
@@ -46,8 +48,10 @@ module UseWebWorker =
                 React.useCallback (
                     (fun (req: 'Req) ->
                         match clientRef.current with
-                        | Some client -> client.Dispatch req
-                        | None ->
+                        | Some(owner, client) when obj.ReferenceEquals(box owner, box def) -> client.Dispatch req
+                        | _ ->
+                            // The ref still holds the client of the previous definition until the effect
+                            // cleanup runs, and that cleanup terminates it.
                             try
                                 asPromise (def.Handle req)
                             with e ->
