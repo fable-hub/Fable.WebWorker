@@ -15,6 +15,8 @@ let private reply (tag: string) (value: int) : Reply = {
     inWorker = WebWorker.isWorkerScope ()
 }
 
-let First = WebWorker.define (fun (x: int) -> promise { return reply "first" (x + 1) })
+let First =
+    WebWorker.define (fun (x: int) -> promise { return reply "first" (x + 1) })
 
-let Second = WebWorker.define (fun (x: int) -> promise { return reply "second" (x * 2) })
+let Second =
+    WebWorker.define (fun (x: int) -> promise { return reply "second" (x * 2) })

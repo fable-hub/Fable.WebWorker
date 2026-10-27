@@ -13,12 +13,10 @@ let Requester (def: WorkerDef<int, AppWorker.Reply>) =
         (fun () ->
             dispatch 41
             |> Promise.iter (fun reply ->
-                Report.record
-                    reply.tag
-                    {|
-                        value = reply.value
-                        handlerInWorker = reply.inWorker
-                    |}
+                Report.record reply.tag {|
+                    value = reply.value
+                    handlerInWorker = reply.inWorker
+                |}
             )
         ),
         [| box dispatch |]
@@ -46,4 +44,4 @@ let App () =
             Requester(if useSecond then AppWorker.Second else AppWorker.First)
     ]
 
-ReactDOM.createRoot(Browser.Dom.document.getElementById "root").render (App())
+ReactDOM.createRoot(Browser.Dom.document.getElementById "root").render(App())
