@@ -12,7 +12,7 @@ const skipped = new Set(["bin", "obj", "node_modules", "fable_modules", ".fable"
  * @typedef {object} CompileOptions
  * @property {"javascript" | "typescript" | "python"} [lang] Passed as --lang when set.
  * @property {string} [ext] Passed as -e when set, for example ".fs.jsx".
- * @property {string} [outDir] Output folder relative to the fixture copy. Default "out".
+ * @property {string | null} [outDir] Output folder relative to the fixture copy, nested paths allowed. Default "out". Null passes no -o, so Fable writes next to the sources.
  * @property {string} [project] Project file relative to the fixture root. Default is the only fsproj there.
  * @property {string[]} [extraArgs] Appended to the dotnet fable command line.
  */
@@ -20,7 +20,7 @@ const skipped = new Set(["bin", "obj", "node_modules", "fable_modules", ".fable"
 /**
  * @typedef {object} CompiledFixture
  * @property {string} dir Fresh copy of the fixture.
- * @property {string} outDir Absolute output folder.
+ * @property {string} outDir Absolute output folder. The fixture copy itself when compiled without -o.
  * @property {number} exitCode Exit code of dotnet fable.
  * @property {string} log stdout and stderr of dotnet tool restore and dotnet fable.
  * @property {() => string[]} files Emitted files relative to outDir, with forward slashes.
@@ -53,8 +53,8 @@ export async function compileFixture(name, opts = {}) {
   fs.copyFileSync(path.join(repoRoot, "global.json"), path.join(dir, "global.json"));
 
   const project = opts.project ?? onlyProject(dir);
-  const outName = opts.outDir ?? "out";
-  const args = ["fable", project, "-o", outName];
+  const outName = opts.outDir === undefined ? "out" : opts.outDir;
+  const args = ["fable", project, ...(outName === null ? [] : ["-o", outName])];
   if (opts.lang) args.push("--lang", opts.lang);
   if (opts.ext) args.push("-e", opts.ext);
   args.push("--noCache", ...(opts.extraArgs ?? []));
@@ -70,7 +70,7 @@ export async function compileFixture(name, opts = {}) {
     log += `\n> dotnet ${args.join(" ")}\n${fable.log}`;
   }
 
-  const outDir = path.resolve(dir, outName);
+  const outDir = path.resolve(dir, outName ?? ".");
   return {
     dir,
     outDir,

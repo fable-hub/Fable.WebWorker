@@ -151,6 +151,23 @@ describe("rename", () => {
   });
 });
 
+describe("output folder", () => {
+  // Without -o Fable writes App.worker.fs.js next to the source. With a nested -o it writes App.worker.js
+  // into that folder. In both cases the URL is the bare file name.
+  test.each([
+    [null, "App.worker.fs.js"],
+    ["out/a/b", "App.worker.js"],
+  ])("with outDir %s the URL is the file name %s", async (outDir, file) => {
+    const fable = await compileFixture("basic", { lang: "javascript", outDir });
+    expect(fable.exitCode, fable.log).toBe(0);
+    expect(fable.files()).toContain(file);
+    const [ctor] = constructors(fable.read(file));
+    expect(ctor.url).toBe(file);
+    expect(ctor.file).toBe(file);
+    expect(fable.read(file)).toContain(viteForm(file, ctor.name));
+  });
+});
+
 describe("twodefs", () => {
   describe.each(targets)("$name", (target) => {
     test("two define calls in one file get two IDs and the same URL", async () => {
