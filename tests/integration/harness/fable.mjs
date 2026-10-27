@@ -25,6 +25,7 @@ const skipped = new Set(["bin", "obj", "node_modules", "fable_modules", ".fable"
  * @property {string} log stdout and stderr of dotnet tool restore and dotnet fable.
  * @property {() => string[]} files Emitted files relative to outDir, with forward slashes.
  * @property {(rel: string) => string} read Reads an emitted file as UTF-8.
+ * @property {{ args: string[], env: Record<string, string | undefined> }} command What recompile runs.
  */
 
 /**
@@ -77,7 +78,20 @@ export async function compileFixture(name, opts = {}) {
     log,
     files: () => (fs.existsSync(outDir) ? listFiles(outDir) : []),
     read: (rel) => fs.readFileSync(path.join(outDir, rel), "utf8"),
+    command: { args, env },
   };
+}
+
+/**
+ * Runs the same dotnet fable command again in the fixture copy, after the test
+ * edited files there. The emitted files of the first run stay in the output folder.
+ * @param {CompiledFixture} compiled
+ * @returns {Promise<CompiledFixture>}
+ */
+export async function recompile(compiled) {
+  const { args, env } = compiled.command;
+  const fable = await run("dotnet", args, { cwd: compiled.dir, env });
+  return { ...compiled, exitCode: fable.exitCode, log: `> dotnet ${args.join(" ")}\n${fable.log}` };
 }
 
 /** @param {string} feed */
