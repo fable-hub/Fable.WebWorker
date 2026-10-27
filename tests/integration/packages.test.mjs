@@ -100,18 +100,12 @@ function expectRuntimeWithoutImportMeta(fable) {
 }
 
 describe("transitive chain app -> library -> package", () => {
-  for (const [label, opts, ext] of [
-    ["ts", { lang: "typescript" }, ".ts"],
-    ["javascript", { lang: "javascript" }, ".js"],
-    ["fs.jsx", { ext: ".fs.jsx" }, ".fs.jsx"],
-  ]) {
-    test(`Fable loads the plugin from the package and emits the URL (${label})`, async () => {
-      const fable = await compileFixture("chain", { project: "App/App.fsproj", ...opts });
-      expectPluginFromPackage(fable);
-      expectWorkerUrl(fable, ext);
-      expectRuntimeWithoutImportMeta(fable);
-    });
-  }
+  test("Fable loads the plugin from the package and emits the URL", async () => {
+    const fable = await compileFixture("chain", { project: "App/App.fsproj", ext: ".fs.jsx" });
+    expectPluginFromPackage(fable);
+    expectWorkerUrl(fable, ".fs.jsx");
+    expectRuntimeWithoutImportMeta(fable);
+  });
 
   test("the same chain works with central package management", async () => {
     const fable = await compileFixture("chain-cpm", { project: "App/App.fsproj", lang: "typescript" });

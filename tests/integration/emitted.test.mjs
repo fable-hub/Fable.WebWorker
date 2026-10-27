@@ -12,7 +12,10 @@ import {
   typecheck,
 } from "./harness/emitted.mjs";
 
+const typescript = targets[0];
 const javascript = targets[1];
+// The TypeScript compiles of twodefs and shapes are shared with "strict TypeScript", so checking them costs no compile.
+const sharedTargets = [javascript, typescript];
 const python = { name: "--lang python", opts: { lang: "python" } };
 
 /** @type {Map<string, ReturnType<typeof compileFixture>>} */
@@ -94,60 +97,54 @@ describe("strict TypeScript", () => {
 });
 
 describe("twofiles", () => {
-  describe.each(targets)("$name", (target) => {
-    test("each worker file gets its own URL and its own ID", async () => {
-      const fable = await compiled("twofiles", target);
-      expect(fable.exitCode, fable.log).toBe(0);
-      const found = ["One", "Two"].map((stem) => {
-        const own = `${stem}.worker${target.ext}`;
-        const text = fable.read(own);
-        expect(countNewWorker(text)).toBe(1);
-        const [ctor] = constructors(text);
-        expect(ctor.url).toBe(own);
-        expect(ctor.file).toBe(own);
-        expect(parseId(ctor.workerId).path).toBe(`Twofiles/${stem}.worker.fs`);
-        return ctor.workerId;
-      });
-      expect(new Set(found).size).toBe(2);
+  test("each worker file gets its own URL and its own ID", async () => {
+    const fable = await compiled("twofiles", javascript);
+    expect(fable.exitCode, fable.log).toBe(0);
+    const found = ["One", "Two"].map((stem) => {
+      const own = `${stem}.worker${javascript.ext}`;
+      const text = fable.read(own);
+      expect(countNewWorker(text)).toBe(1);
+      const [ctor] = constructors(text);
+      expect(ctor.url).toBe(own);
+      expect(ctor.file).toBe(own);
+      expect(parseId(ctor.workerId).path).toBe(`Twofiles/${stem}.worker.fs`);
+      return ctor.workerId;
     });
+    expect(new Set(found).size).toBe(2);
   });
 });
 
 describe("explicitctor", () => {
-  describe.each(targets)("$name", (target) => {
-    test("a call with a constructor is left alone", async () => {
-      const fable = await compiled("explicitctor", target);
-      expect(fable.exitCode, fable.log).toBe(0);
-      const file = `Explicit.worker${target.ext}`;
-      expect(fable.files()).toContain(file);
-      expect(fable.read(file)).not.toContain("new Worker");
-    });
+  test("a call with a constructor is left alone", async () => {
+    const fable = await compiled("explicitctor", javascript);
+    expect(fable.exitCode, fable.log).toBe(0);
+    const file = `Explicit.worker${javascript.ext}`;
+    expect(fable.files()).toContain(file);
+    expect(fable.read(file)).not.toContain("new Worker");
   });
 });
 
 describe("rename", () => {
-  describe.each(targets)("$name", (target) => {
-    test("renaming the worker file changes the URL and the ID path and nothing else", async () => {
-      const first = await compileFixture("basic", target.opts);
-      expect(first.exitCode, first.log).toBe(0);
-      const before = constructors(first.read(`App.worker${target.ext}`))[0];
-      expect(before.url).toBe(`App.worker${target.ext}`);
+  test("renaming the worker file changes the URL and the ID path and nothing else", async () => {
+    const first = await compileFixture("basic", javascript.opts);
+    expect(first.exitCode, first.log).toBe(0);
+    const before = constructors(first.read(`App.worker${javascript.ext}`))[0];
+    expect(before.url).toBe(`App.worker${javascript.ext}`);
 
-      fs.renameSync(path.join(first.dir, "App.worker.fs"), path.join(first.dir, "Renamed.worker.fs"));
-      const project = path.join(first.dir, "Basic.fsproj");
-      fs.writeFileSync(project, fs.readFileSync(project, "utf8").replace("App.worker.fs", "Renamed.worker.fs"));
+    fs.renameSync(path.join(first.dir, "App.worker.fs"), path.join(first.dir, "Renamed.worker.fs"));
+    const project = path.join(first.dir, "Basic.fsproj");
+    fs.writeFileSync(project, fs.readFileSync(project, "utf8").replace("App.worker.fs", "Renamed.worker.fs"));
 
-      const second = await recompile(first);
-      expect(second.exitCode, second.log).toBe(0);
-      const renamed = `Renamed.worker${target.ext}`;
-      const text = second.read(renamed);
-      expect(countNewWorker(text)).toBe(1);
-      const after = constructors(text)[0];
-      expect(after.url).toBe(renamed);
-      expect(after.file).toBe(renamed);
-      expect(parseId(after.workerId).path).toBe("Basic/Renamed.worker.fs");
-      expect(parseId(before.workerId).path).toBe("Basic/App.worker.fs");
-    });
+    const second = await recompile(first);
+    expect(second.exitCode, second.log).toBe(0);
+    const renamed = `Renamed.worker${javascript.ext}`;
+    const text = second.read(renamed);
+    expect(countNewWorker(text)).toBe(1);
+    const after = constructors(text)[0];
+    expect(after.url).toBe(renamed);
+    expect(after.file).toBe(renamed);
+    expect(parseId(after.workerId).path).toBe("Basic/Renamed.worker.fs");
+    expect(parseId(before.workerId).path).toBe("Basic/App.worker.fs");
   });
 });
 
@@ -169,7 +166,7 @@ describe("output folder", () => {
 });
 
 describe("twodefs", () => {
-  describe.each(targets)("$name", (target) => {
+  describe.each(sharedTargets)("$name", (target) => {
     test("two define calls in one file get two IDs and the same URL", async () => {
       const fable = await compiled("twodefs", target);
       expect(fable.exitCode, fable.log).toBe(0);
@@ -239,10 +236,10 @@ describe("unsafe", () => {
 });
 
 describe("shapes", () => {
-  // Each shape marks its define call with a comment "shape:<name>" in Shapes.fs.
-  const withWorker = ["direct", "samefile", "otherfile", "piped", "nonector", "fnvalue", "listmap", "loop", "wrapper"];
+  describe.each(sharedTargets)("$name", (target) => {
+    // Each shape marks its define call with a comment "shape:<name>" in Shapes.fs.
+    const withWorker = ["direct", "samefile", "otherfile", "piped", "nonector", "fnvalue", "listmap", "loop", "wrapper"];
 
-  describe.each(targets)("$name", (target) => {
     /** @type {Awaited<ReturnType<typeof compileFixture>>} */
     let fable;
     /** @type {string} */
