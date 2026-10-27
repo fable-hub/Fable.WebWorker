@@ -88,6 +88,17 @@ function expectWorkerUrl(fable, ext) {
   expect(code).toMatch(/"Lib\/LibWorker\.fs:\d+:\d+:[0-9a-f]{8}"/);
 }
 
+/**
+ * The runtime sources a consumer compiles from fable_modules must not use import.meta.
+ * @param {Awaited<ReturnType<typeof compileFixture>>} fable
+ */
+function expectRuntimeWithoutImportMeta(fable) {
+  const prefix = `fable_modules/Fable.WebWorker.${testVersion}/`;
+  const runtime = fable.files().filter((f) => f.startsWith(prefix));
+  expect(runtime, fable.files().join("\n")).not.toEqual([]);
+  for (const file of runtime) expect(fable.read(file), file).not.toContain("import.meta");
+}
+
 describe("transitive chain app -> library -> package", () => {
   for (const [label, opts, ext] of [
     ["ts", { lang: "typescript" }, ".ts"],
@@ -98,6 +109,7 @@ describe("transitive chain app -> library -> package", () => {
       const fable = await compileFixture("chain", { project: "App/App.fsproj", ...opts });
       expectPluginFromPackage(fable);
       expectWorkerUrl(fable, ext);
+      expectRuntimeWithoutImportMeta(fable);
     });
   }
 
@@ -105,23 +117,6 @@ describe("transitive chain app -> library -> package", () => {
     const fable = await compileFixture("chain-cpm", { project: "App/App.fsproj", lang: "typescript" });
     expectPluginFromPackage(fable);
     expectWorkerUrl(fable, ".ts");
-  });
-});
-
-describe("consumer of the runtime package only", () => {
-  /** @type {Awaited<ReturnType<typeof compileFixture>>} */
-  let fable;
-
-  beforeAll(async () => {
-    fable = await compileFixture("consumer", { ext: ".fs.jsx" });
-  });
-
-  test("the runtime sources compile from fable_modules without import.meta", () => {
-    expect(fable.exitCode, fable.log).toBe(0);
-    const prefix = `fable_modules/Fable.WebWorker.${testVersion}/`;
-    const runtime = fable.files().filter((f) => f.startsWith(prefix));
-    expect(runtime, fable.files().join("\n")).not.toEqual([]);
-    for (const file of runtime) expect(fable.read(file), file).not.toContain("import.meta");
   });
 });
 
