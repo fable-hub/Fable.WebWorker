@@ -24,20 +24,28 @@ module WorkerId =
         Array.append (Directory.GetFiles(dir, "*.fsproj")) (Directory.GetFiles(dir, "*.fableproj"))
         |> Array.sortWith (fun a b -> String.CompareOrdinal(Path.GetFileName a, Path.GetFileName b))
 
-    /// The part of an ID before the line number: the name of the nearest project file above
-    /// the source file (without extension), a slash, and the source path relative to the
-    /// project folder with `/` separators. The project file can be an `.fsproj` or a
-    /// `.fableproj`, because Fable renames the project file of a NuGet package to
-    /// `.fableproj` when it copies the package's `fable/` folder to `fable_modules`. If the
-    /// folder holds several project files, the one with the smallest name (ordinal order) wins.
-    let idPath (sourceFile: string) : Result<string, string> =
+    /// The plugin adds the final period to the error texts it logs, so the exception text loses its own.
+    let private messageOf (e: exn) = e.Message.TrimEnd '.'
+
+    /// The walk behind `idPath`, with the function that lists the project files of a folder passed in.
+    /// A folder that cannot be listed ends the walk with an error that names the folder.
+    let idPathWith (listProjects: string -> string[]) (sourceFile: string) : Result<string, string> =
         let rec findProjectDir (dir: string) =
             if isNull dir then
-                None
-            elif Directory.Exists dir && (projectFilesIn dir).Length > 0 then
-                Some dir
+                Ok None
             else
-                findProjectDir (Path.GetDirectoryName dir)
+                let found =
+                    try
+                        Ok(if Directory.Exists dir then listProjects dir else [||])
+                    with
+                    | :? UnauthorizedAccessException as e -> Error(messageOf e)
+                    | :? IOException as e -> Error(messageOf e)
+
+                match found with
+                | Ok files when files.Length > 0 -> Ok(Some(dir, files))
+                | Ok _ -> findProjectDir (Path.GetDirectoryName dir)
+                | Error message ->
+                    Error $"cannot list the folder '%s{dir}' while looking for the project file: %s{message}"
 
         if not (Path.IsPathRooted sourceFile) then
             Error $"cannot build a worker ID because the source path '%s{sourceFile}' is not absolute"
@@ -45,10 +53,10 @@ module WorkerId =
             let fullPath = Path.GetFullPath sourceFile
 
             match findProjectDir (Path.GetDirectoryName fullPath) with
-            | None -> Error $"no .fsproj or .fableproj file found in any folder above '%s{sourceFile}'"
-            | Some projectDir ->
-                let projectName =
-                    projectFilesIn projectDir |> Array.head |> Path.GetFileNameWithoutExtension
+            | Error message -> Error message
+            | Ok None -> Error $"no .fsproj or .fableproj file found in any folder above '%s{sourceFile}'"
+            | Ok(Some(projectDir, projectFiles)) ->
+                let projectName = projectFiles |> Array.head |> Path.GetFileNameWithoutExtension
 
                 let prefix = (normalizeSeparators projectDir).TrimEnd('/') + "/"
                 let file = normalizeSeparators fullPath
@@ -57,6 +65,14 @@ module WorkerId =
                     Ok(projectName + "/" + file.Substring prefix.Length)
                 else
                     Error $"'%s{sourceFile}' is not below its project folder '%s{projectDir}'"
+
+    /// The part of an ID before the line number: the name of the nearest project file above
+    /// the source file (without extension), a slash, and the source path relative to the
+    /// project folder with `/` separators. The project file can be an `.fsproj` or a
+    /// `.fableproj`, because Fable renames the project file of a NuGet package to
+    /// `.fableproj` when it copies the package's `fable/` folder to `fable_modules`. If the
+    /// folder holds several project files, the one with the smallest name (ordinal order) wins.
+    let idPath (sourceFile: string) : Result<string, string> = idPathWith projectFilesIn sourceFile
 
     /// First 8 lowercase hex characters of the SHA-256 of the file's text as UTF-8,
     /// with CRLF and CR turned into LF so Windows and Unix checkouts agree.
@@ -73,7 +89,7 @@ module WorkerId =
 
             Ok(hex.ToString())
         with ex ->
-            Error $"cannot read '%s{sourceFile}': %s{ex.Message}"
+            Error $"cannot read '%s{sourceFile}': %s{messageOf ex}"
 
     /// The complete ID `<idPath>:<line>:<column>:<hash>` for a call at the given position.
     let create (sourceFile: string) (line: int) (column: int) : Result<string, string> =

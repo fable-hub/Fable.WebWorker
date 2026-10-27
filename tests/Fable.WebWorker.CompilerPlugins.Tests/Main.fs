@@ -90,6 +90,23 @@ let idPathTests =
                 Expect.stringContains message "no .fsproj or .fableproj file found" "message"
             )
 
+        testCase "names the folder when listing it is denied"
+        <| fun () ->
+            withTempDir (fun dir ->
+                let source = Path.Combine(dir, "Worker.fs")
+                touch source ""
+
+                let denied (folder: string) : string[] =
+                    if folder = dir then
+                        raise (UnauthorizedAccessException "Access to the path is denied.")
+                    else
+                        [||]
+
+                let message = expectError (WorkerId.idPathWith denied source)
+                Expect.stringContains message $"'{dir}'" "folder name"
+                Expect.isFalse (message.EndsWith ".") "the plugin adds the final period"
+            )
+
         testCase "fails for a relative source path"
         <| fun () ->
             let message = expectError (WorkerId.idPath "src/Worker.fs")
