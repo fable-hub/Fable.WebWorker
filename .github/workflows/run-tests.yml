@@ -13,6 +13,7 @@ jobs:
       matrix:
         os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest", "windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -37,6 +38,10 @@ jobs:
         if: runner.os == 'Windows'
         shell: cmd
         run: build.cmd test
+      - name: Compile the playground
+        if: runner.os == 'Linux'
+        working-directory: playground
+        run: dotnet fable . -o output --exclude Fable.WebWorker.CompilerPlugins --noCache
       - name: Pack
         if: runner.os == 'Linux'
         run: ./build.sh pack --version 0.1.0-ci.${{ github.run_number }} --output artifacts/ci
@@ -47,7 +52,10 @@ jobs:
           test -f artifacts/ts/Fable.WebWorker.0.1.0-local.20261027.t093012.nupkg
       - name: Pack refuses an existing version
         if: runner.os == 'Linux'
-        run: if ./build.sh pack --timestamp 20261027T093012 --output artifacts/ts; then echo 'pack did not refuse an existing version'; exit 1; fi
+        run: |
+          out=$(./build.sh pack --timestamp 20261027T093012 --output artifacts/ts 2>&1) && { echo "pack did not refuse"; exit 1; }
+          echo "$out"
+          echo "$out" | grep -q "already contains packages with version"
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux'
         with:

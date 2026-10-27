@@ -1,21 +1,22 @@
 import { spawn, spawnSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 
 const windows = process.platform === "win32";
-const dotnetRoot = windows ? undefined : "/root/.dotnet";
 
 /**
- * Environment for child processes that run dotnet. Adds /root/.dotnet to PATH
- * when it exists, because the SDK in the dev container is not on PATH.
+ * Environment for child processes that run dotnet. When DOTNET_ROOT is set, its folder and its
+ * tools folder come first on PATH, so a dotnet that is not on PATH still starts. Without
+ * DOTNET_ROOT, PATH stays as it is.
  * @param {Record<string, string | undefined>} [extra]
  * @returns {Record<string, string | undefined>}
  */
 export function dotnetEnv(extra = {}) {
   const env = { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: "1", DOTNET_NOLOGO: "1" };
-  if (dotnetRoot && fs.existsSync(dotnetRoot)) {
-    env.PATH = [dotnetRoot, path.join(dotnetRoot, "tools"), env.PATH].join(path.delimiter);
-    env.DOTNET_ROOT ??= dotnetRoot;
+  const dotnetRoot = process.env.DOTNET_ROOT;
+  if (dotnetRoot) {
+    // Windows spells the variable "Path", and the copy of process.env loses its case-insensitive lookup.
+    const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+    env[key] = [dotnetRoot, path.join(dotnetRoot, "tools"), env[key]].filter(Boolean).join(path.delimiter);
   }
   return { ...env, ...extra };
 }
