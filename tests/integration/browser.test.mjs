@@ -398,3 +398,109 @@ describe("web-ownproto", () => {
     expect(runtimeErrors(page.consoleMessages)).toEqual([]);
   });
 });
+
+describe("web-hook", () => {
+  /** @type {Awaited<ReturnType<typeof compile>>} */
+  let fable;
+
+  beforeAll(async () => {
+    // The output has the extension .fs.jsx, which the fixture's vite.config.mjs excludes for worker entries.
+    fable = await compile("web-hook", { ext: ".fs.jsx" });
+  });
+
+  // Counts the Worker constructions and terminate calls of the page, before any page script runs.
+  const spyOnWorkers = () => {
+    const counts = { constructed: 0, terminated: 0 };
+    globalThis.__workers = counts;
+    const NativeWorker = globalThis.Worker;
+    const terminate = NativeWorker.prototype.terminate;
+    NativeWorker.prototype.terminate = function () {
+      counts.terminated++;
+      return terminate.call(this);
+    };
+    globalThis.Worker = new Proxy(NativeWorker, {
+      construct(target, args, newTarget) {
+        counts.constructed++;
+        return Reflect.construct(target, args, newTarget);
+      },
+    });
+  };
+
+  /**
+   * Walks the whole life of the hook on a served fixture: the first request, a switch to the second
+   * definition and the unmount. The worker spy counts each step.
+   * @param {string} url
+   */
+  const walkHookFlow = (url) =>
+    withChromium(async (tools) => {
+      const { page } = tools;
+      await page.addInitScript(spyOnWorkers);
+      const { results } = await openPage(tools, url);
+      const counts = () => page.evaluate(() => ({ ...globalThis.__workers }));
+      const waitForCount = (counter, value) =>
+        page.waitForFunction(([c, v]) => globalThis.__workers[c] >= v, [counter, value], { timeout: 20_000 });
+
+      expect(results.first).toEqual({ value: 42, handlerInWorker: true });
+      expect(await counts()).toEqual({ constructed: 1, terminated: 0 });
+
+      await page.click("#switch");
+      await page.waitForFunction(() => globalThis.__results.second !== undefined, null, { timeout: 20_000 });
+      expect((await page.evaluate(() => globalThis.__results)).second).toEqual({ value: 82, handlerInWorker: true });
+      expect(await counts()).toEqual({ constructed: 2, terminated: 1 });
+
+      await page.click("#unmount");
+      await waitForCount("terminated", 2);
+      expect(await counts()).toEqual({ constructed: 2, terminated: 2 });
+
+      expect(runtimeErrors(tools.consoleMessages)).toEqual([]);
+      expect(tools.pageErrors).toEqual([]);
+    });
+
+  describe("Vite dev server", () => {
+    /** @type {Awaited<ReturnType<typeof dev>>} */
+    let server;
+
+    beforeAll(async () => {
+      server = await dev(fable.dir);
+    });
+    afterAll(async () => {
+      await server?.close();
+    });
+
+    test("the hook runs its requests in workers, starts a new worker on a definition switch and terminates it on unmount", () =>
+      walkHookFlow(server.url));
+  });
+
+  describe("production build", () => {
+    /** @type {Awaited<ReturnType<typeof productionBuild>>} */
+    let built;
+    /** @type {Awaited<ReturnType<typeof preview>>} */
+    let server;
+
+    beforeAll(async () => {
+      built = await productionBuild(fable.dir, { outDir: "dist" });
+      server = await preview(fable.dir, { outDir: "dist" });
+    });
+    afterAll(async () => {
+      await server?.close();
+    });
+
+    test("the hook runs its requests in workers, starts a new worker on a definition switch and terminates it on unmount", () =>
+      walkHookFlow(server.url));
+
+    test("the worker chunk contains no React code", () => {
+      const workerFile = built.dist.find((f) => /^assets\/App\.worker\.fs-[\w-]+\.js$/.test(f));
+      expect(workerFile, built.dist.join("\n")).toBeDefined();
+      const worker = built.read(workerFile);
+      const markers = ["useState", "useEffect", "createElement", "react.transitional.element"];
+      // The markers have to occur in the main chunk, or their absence from the worker chunk proves nothing.
+      const mainFiles = built.dist.filter((f) => /^assets\/index-[\w-]+\.js$/.test(f));
+      expect(mainFiles, built.dist.join("\n")).toHaveLength(1);
+      const main = built.read(mainFiles[0]);
+      for (const marker of markers) {
+        expect(main, `main chunk should contain ${marker}`).toContain(marker);
+        expect(worker, `worker chunk should not contain ${marker}`).not.toContain(marker);
+      }
+    });
+  });
+});
