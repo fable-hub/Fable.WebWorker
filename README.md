@@ -132,7 +132,7 @@ TypeScript output differs in two places. The dev flag reads `(import.meta as any
 ) as any)
 ```
 
-The URL is the file name of the output file and never contains a folder. The URL is relative to the module that contains it, and that module sits next to the worker file. The extension follows Fable's output settings (`.fs.js`, `.fs.ts`, `.fs.jsx` or whatever `-e` sets). A worker file that comes from a NuGet package always gets `.fs.js` (or `.fs.ts` for TypeScript), because Fable writes package sources with the default extension whatever `-e` and `-o` say.
+The URL is the file name of the output file and never contains a folder. The URL is relative to the module that contains it, and that module sits next to the worker file. The extension follows Fable's output settings. Without `-o` Fable writes `.fs.js` (`.fs.ts` for TypeScript), as in the JavaScript example. With `-o` it writes `.js` (`.ts`), as in the TypeScript example, and `-e` replaces the extension in both cases. A worker file that comes from a NuGet package always gets `.fs.js` (or `.fs.ts` for TypeScript), because Fable writes package sources with the default extension whatever `-e` and `-o` say.
 
 The worker ID has this form:
 
