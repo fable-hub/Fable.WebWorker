@@ -4,22 +4,23 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
-    # Windows runners cost more Actions minutes, so the Windows leg runs on pull requests only.
+    # Windows runners cost more Actions minutes, so the Windows leg runs on pull requests and manual runs only.
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest", "windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
+        os: ${{ github.event_name != 'push' && fromJSON('["ubuntu-latest", "windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: dotnet tool restore
@@ -56,7 +57,7 @@ jobs:
           out=$(./build.sh pack --timestamp 20261027T093012 --output artifacts/ts 2>&1) && { echo "pack did not refuse"; exit 1; }
           echo "$out"
           echo "$out" | grep -q "already contains packages with version"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: runner.os == 'Linux'
         with:
           name: packages
