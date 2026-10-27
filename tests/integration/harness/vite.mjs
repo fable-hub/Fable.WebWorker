@@ -98,19 +98,29 @@ export function dev(dir, opts = {}) {
 }
 
 /**
+ * Starts Vite on a free port. The port is free when freePort returns it, and another process can
+ * take it before Vite binds it. Vite then exits because of --strictPort, and the start is tried
+ * again with a new port, up to three times.
  * @param {string} dir
  * @param {"dev" | "preview"} command
  * @param {string[]} extraArgs
  */
 async function serve(dir, command, extraArgs) {
   linkNodeModules(dir);
-  const port = await freePort();
-  const proc = start(
-    process.execPath,
-    [viteBin, command, "--host", "127.0.0.1", "--port", String(port), "--strictPort", ...extraArgs],
-    { cwd: dir },
-  );
-  const url = `http://127.0.0.1:${port}/`;
-  await waitForServer(url, proc, 60_000);
-  return { url, close: () => proc.stop(), log: proc.log };
+  for (let attempt = 1; ; attempt++) {
+    const port = await freePort();
+    const proc = start(
+      process.execPath,
+      [viteBin, command, "--host", "127.0.0.1", "--port", String(port), "--strictPort", ...extraArgs],
+      { cwd: dir },
+    );
+    const url = `http://127.0.0.1:${port}/`;
+    try {
+      await waitForServer(url, proc, 60_000);
+    } catch (err) {
+      if (attempt < 3 && proc.exited() && /Port \d+ is already in use/.test(proc.log())) continue;
+      throw err;
+    }
+    return { url, close: () => proc.stop(), log: proc.log };
+  }
 }
