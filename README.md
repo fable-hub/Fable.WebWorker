@@ -319,6 +319,8 @@ Fable's incremental cache hides plugin errors. A run after a failed one can skip
 
 `fable watch` keeps the plugin it loaded at startup. After a change to the plugin source, restart watch. [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
 
+A Fable run that deletes and rewrites `fable_modules` while the Vite dev server runs, for example a run with `--noCache`, can leave the server unable to resolve the runtime (`Failed to resolve import "./fable_modules/Fable.WebWorker..."`). Restart the dev server.
+
 Fable leaves the old output file in place when you rename a worker file. Delete the stale `.fs.js` (or `.jsx`, `.ts`, `.tsx`) file by hand or clean the output folder.
 
 ## Migration from a string path
