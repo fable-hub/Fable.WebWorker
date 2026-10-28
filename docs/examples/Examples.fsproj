@@ -38,6 +38,9 @@
         <Compile Include="SharedCode/Shared.fs" />
         <Compile Include="SharedCode/Stats.worker.fs" />
         <Compile Include="SharedCode/Demo.fs" />
+        <Compile Include="SharedCode/Messages.fs" />
+        <Compile Include="SharedCode/TextStats.worker.fs" />
+        <Compile Include="SharedCode/MessagesDemo.fs" />
     </ItemGroup>
 
     <ItemGroup>

@@ -69,6 +69,6 @@ export const recipes: Recipe[] = [
   {
     slug: 'shared-code',
     title: 'Share types and helpers between page and worker',
-    summary: 'Request and result types and pure helpers live in a module without define, ahead of the worker file in compile order, free of DOM code.',
+    summary: 'Request and result types and pure helpers live in a module without define, ahead of the worker file in compile order, free of DOM code. One Msg union serves several operations.',
   },
 ];
