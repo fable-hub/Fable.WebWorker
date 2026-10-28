@@ -1,4 +1,4 @@
-module MyApp.Primes
+module Primes
 
 open Fable.Core
 open Fable.WebWorker
@@ -17,7 +17,7 @@ let private countPrimesBelow (limit: int) =
 
     count
 
-// The reply also holds the scope the handler ran in, so the page can show where the handler ran.
+// The reply also says whether the handler ran in a worker, so the page can show it.
 let Worker =
     WebWorker.define (fun (limit: int) -> promise {
         return {|

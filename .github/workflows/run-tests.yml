@@ -39,13 +39,18 @@ jobs:
         if: runner.os == 'Windows'
         shell: cmd
         run: build.cmd test
-      - name: Compile and bundle the playground
+      - name: Compile and bundle the Feliz playground
         if: runner.os == 'Linux'
-        working-directory: playground
+        working-directory: playground/feliz
         run: |
           npm ci
-          dotnet fable . -o output -e .fs.jsx --exclude Fable.WebWorker.CompilerPlugins --noCache
-          npx vite build
+          npm run build
+      - name: Compile and bundle the Ripple playground
+        if: runner.os == 'Linux'
+        working-directory: playground/ripple
+        run: |
+          npm ci
+          npm run build
       - name: Pack
         if: runner.os == 'Linux'
         run: ./build.sh pack --version 0.1.0-ci.${{ github.run_number }} --output artifacts/ci

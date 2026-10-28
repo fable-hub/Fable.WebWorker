@@ -1,0 +1,15 @@
+{
+  "name": "fable-ripple-webworker-playground",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "npm run dev",
+    "dev": "dotnet fable watch ./src -o ./src/fableoutput --exclude Fable.WebWorker.CompilerPlugins --noCache --run vite",
+    "build": "dotnet fable ./src -o ./src/fableoutput --exclude Fable.WebWorker.CompilerPlugins --noCache && vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^8.3.5"
+  }
+}

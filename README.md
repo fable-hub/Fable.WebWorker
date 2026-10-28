@@ -47,7 +47,7 @@ import { defineConfig } from "vite";
 export default defineConfig({ worker: { format: "es" } });
 ```
 
-`.jsx` or `.tsx` output also needs the [Fast Refresh exclude](#fast-refresh). The [playground](https://github.com/caroott/Fable.WebWorker/blob/main/playground/README.md) shows the worker, fallback and hook behaviour in a running app.
+`.jsx` or `.tsx` output also needs the [Fast Refresh exclude](#fast-refresh). The [Feliz playground](https://github.com/caroott/Fable.WebWorker/blob/main/playground/feliz/README.md) shows the worker, fallback and hook behaviour in a React app, and the [Ripple playground](https://github.com/caroott/Fable.WebWorker/blob/main/playground/ripple/README.md) shows `Signal.WebWorker.map` and `Signal.WebWorker.start` in a Fable.Ripple app.
 
 ## Good to know
 

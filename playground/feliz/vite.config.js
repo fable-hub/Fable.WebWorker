@@ -6,8 +6,8 @@ export default defineConfig({
     react({
       // Fast Refresh wraps modules in code that needs window, which a worker does not have.
       // The second pattern is for the runtime: this project compiles it from source into
-      // output/src/ with the .fs.jsx extension.
-      exclude: [/\.worker\.(fs\.)?(jsx|tsx)$/, /src[\\/]Fable\.WebWorker[\\/]/],
+      // src/fableoutput/src/ with the .jsx extension.
+      exclude: [/\.worker\.jsx$/, /fableoutput[\\/]src[\\/]Fable\.WebWorker[\\/]/],
     }),
   ],
   worker: { format: "es" },

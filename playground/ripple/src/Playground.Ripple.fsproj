@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="Primes.worker.fs" />
+        <Compile Include="Delay.worker.fs" />
+        <Compile Include="Main.fs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\..\src\Fable.WebWorker\Fable.WebWorker.fsproj" />
+        <ProjectReference Include="..\..\..\src\Fable.Ripple.WebWorker\Fable.Ripple.WebWorker.fsproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Fable.Ripple.Dom" />
+        <!-- Fable.Ripple.Dom needs Fable.Core 5.4.0 through Glutinum.Web; the repository pins 5.2.0. -->
+        <PackageReference Include="Fable.Core" VersionOverride="5.4.0" />
+    </ItemGroup>
+</Project>

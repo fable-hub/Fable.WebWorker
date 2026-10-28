@@ -3,7 +3,8 @@
     <Project Path="build/Build.fsproj" />
   </Folder>
   <Folder Name="/playground/">
-    <Project Path="playground/Playground.fsproj" />
+    <Project Path="playground/feliz/src/Playground.Feliz.fsproj" />
+    <Project Path="playground/ripple/src/Playground.Ripple.fsproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Fable.WebWorker.CompilerPlugins.Tests/Fable.WebWorker.CompilerPlugins.Tests.fsproj" />

@@ -1,4 +1,4 @@
-# Playground
+# Feliz playground
 
 A single page that shows how Fable.WebWorker behaves in a browser. It is a Feliz app on React 19 and Vite 8 that compiles the runtime and the `React.useWebWorker` hook from the sources in this repository.
 
@@ -8,14 +8,14 @@ You need the .NET 10 SDK and Node 22.
 
 ```sh
 dotnet tool restore   # once, in the repository root
-cd playground
+cd playground/feliz
 npm install
 npm run dev
 ```
 
-Open http://localhost:5173/. `npm run dev` starts `dotnet fable watch`, and Vite starts after the first compile. `index.html` loads `./output/Main.fs.jsx`.
+Open http://localhost:5173/. `npm run dev` (also `npm start`) starts `dotnet fable watch` on `src` with JSX output in `src/fableoutput`, and Vite starts after the first compile. `index.html` loads `./src/fableoutput/Main.jsx`.
 
-The worker files are `Primes.worker.fs`, `Strict.worker.fs`, `Echo.worker.fs`, `Toggle.worker.fs` and `Broken.worker.fs`. `Main.fs` is the page, and `vite.config.js` holds the Fast Refresh exclude for this setup.
+The F# sources are in `src`, with `Playground.Feliz.fsproj`. The worker files are `Primes.worker.fs`, `Strict.worker.fs`, `Echo.worker.fs`, `Toggle.worker.fs` and `Broken.worker.fs`. `Main.fs` is the page, and `vite.config.js` holds the Fast Refresh exclude for this setup.
 
 ## Panels
 
@@ -27,7 +27,7 @@ The worker files are `Primes.worker.fs`, `Strict.worker.fs`, `Echo.worker.fs`, `
 
 ## Things to try
 
-* Rename `Primes.worker.fs` while the dev server runs, and change its `Compile Include` in `Playground.fsproj`. The plugin writes the new file name into the page, so no F# source changes. Fable leaves `output/Primes.worker.fs.jsx` behind, so delete it.
-* Edit the handler in `Primes.worker.fs`. Vite reloads the page, because a module in a worker's import graph has no hot update boundary.
+* Rename `src/Primes.worker.fs` while the dev server runs, and change its `Compile Include` in `src/Playground.Feliz.fsproj`. The plugin writes the new file name into the page, so no F# source changes. Fable leaves `src/fableoutput/Primes.worker.jsx` behind, so delete it.
+* Edit the handler in `src/Primes.worker.fs`. Vite reloads the page, because a module in a worker's import graph has no hot update boundary.
 * Remove the `exclude` option from the `react()` call in `vite.config.js`. Fast Refresh then wraps the worker entries and the runtime in code that needs `window`. Every worker fails with a "worker script error" message in panel F, and all panels run on the main thread.
-* Run `npm run build` and then `npx vite preview`. `dist/assets` holds one chunk for each worker file, and the page behaves as it does in dev.
+* Run `npm run build` and then `npm run preview`. `dist/assets` holds one chunk for each worker file, and the page behaves as it does in dev.

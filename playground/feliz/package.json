@@ -1,0 +1,20 @@
+{
+  "name": "fable-webworker-feliz-playground",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "npm run dev",
+    "dev": "dotnet fable watch ./src -o ./src/fableoutput -e .jsx --exclude Fable.WebWorker.CompilerPlugins --noCache --run vite",
+    "build": "dotnet fable ./src -o ./src/fableoutput -e .jsx --exclude Fable.WebWorker.CompilerPlugins --noCache && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.1.2",
+    "vite": "^8.3.5"
+  }
+}

@@ -13,8 +13,8 @@
     </ItemGroup>
 
     <ItemGroup>
-        <ProjectReference Include="..\src\Fable.WebWorker\Fable.WebWorker.fsproj" />
-        <ProjectReference Include="..\src\Feliz.UseWebWorker\Feliz.UseWebWorker.fsproj" />
+        <ProjectReference Include="..\..\..\src\Fable.WebWorker\Fable.WebWorker.fsproj" />
+        <ProjectReference Include="..\..\..\src\Feliz.UseWebWorker\Feliz.UseWebWorker.fsproj" />
     </ItemGroup>
 
     <ItemGroup>

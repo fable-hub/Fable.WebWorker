@@ -23,7 +23,7 @@ let Usage =
 Commands:
   test                          Run dotnet test and npm test for every test project under tests/
   pack [options]                Pack all packages into a local feed
-  format                        Format src, tests, build and the playground sources with fantomas
+  format                        Format src, tests, build and the playground apps with fantomas
   format-check                  Check formatting with fantomas without changing files
 
 Options for pack:
@@ -204,12 +204,13 @@ module Pack =
 
 module Format =
 
-    // Fable writes package sources into playground/output, so only the top level of playground is listed.
+    // Fable writes package sources into src/fableoutput of each playground app, so only the top level of each src folder is listed.
     let private targets () = [
         "src"
         "tests"
         "build"
-        yield! Directory.GetFiles("playground", "*.fs") |> Array.sort
+        yield! Directory.GetFiles("playground/feliz/src", "*.fs") |> Array.sort
+        yield! Directory.GetFiles("playground/ripple/src", "*.fs") |> Array.sort
     ]
 
     let format () =
