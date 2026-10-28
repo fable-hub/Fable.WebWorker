@@ -1,0 +1,49 @@
+---
+title: Run a worker from a Fable.Ripple component
+sidebar_position: 10
+slug: ripple-component
+description: Signal.WebWorker.map turns a request Var into a result signal, and Signal.WebWorker.start ties a worker to a scope.
+---
+
+import ComponentRender from '@site/src/components/ComponentRender';
+import CodeBlock from '@theme/CodeBlock';
+import {RippleDemo} from '@site/examples/fableoutput/RippleComponent/Demo.jsx';
+import workerSource from '!!raw-loader!@site/examples/RippleComponent/Delay.worker.fs';
+import viewSource from '!!raw-loader!@site/examples/RippleComponent/View.fs';
+import hostSource from '!!raw-loader!@site/examples/RippleComponent/Demo.fs';
+
+A Fable.Ripple view should send a worker the value of a `Var` whenever it changes and show the state of the latest request, and a worker that a view starts should stop when the view goes away. The demo has both: `Signal.WebWorker.map` over a request `Var`, and a section that mounts and unmounts a `Signal.WebWorker.start`.
+
+<ComponentRender
+  code={[
+    {fileName: 'Delay.worker.fs', content: workerSource},
+    {fileName: 'View.fs', content: viewSource},
+  ]}
+>
+  <RippleDemo />
+</ComponentRender>
+
+Click Slow and then Fast within two seconds. The state shows Reloading, then the fast result, and the slow result never appears.
+
+## How it works
+
+* `Signal.WebWorker.map Delay.Worker request` takes the `Var` as it is, with no `.Signal`. It sends the current value at once and again after every change, and returns a `Signal<WorkerResult<_>>`.
+* `WorkerResult` has four cases, always qualified: `WorkerResult.Loading`, `WorkerResult.Reloading`, `WorkerResult.Loaded` and `WorkerResult.Failed` ([why](/api/fable-ripple-webworker#workerresult)).
+* A new request while one runs gives `WorkerResult.Reloading` with the last result that loaded. After a failure there is no last result, so the next request gives `WorkerResult.Loading`. Press Negative, then Fast.
+* A request that a newer one overtook still runs to the end in the worker. The signal drops its result.
+* The worker lives as long as the scope that called `map` or `start`. `Html.mount` opens a scope for the whole view, and `Html.show` opens one per branch. When the branch goes, `Signal.WebWorker.start` terminates its worker through `Signal.onCleanup`. The Mount or unmount button toggles the section that calls `start`.
+* `start` returns the same client as `WebWorker.start`, so `Dispatch` and `InWorker` are available.
+
+The page is React, so `Demo.fs` wraps the view in a React component that mounts it into a div it owns and disposes it on unmount. A Fable.Ripple app calls `Html.mount` itself and needs none of this.
+
+<details>
+<summary>Demo.fs, the React wrapper</summary>
+
+<CodeBlock language="fsharp" showLineNumbers>{hostSource}</CodeBlock>
+
+</details>
+
+## Watch out
+
+* Call `map` and `start` inside a scope. Outside one, nothing stops the worker, and you call `Terminate` on the client yourself ([`Fable.Ripple.WebWorker`](/api/fable-ripple-webworker)).
+* `Fable.Ripple.Dom` 1.0.0-beta.11 needs `Fable.Core` 5.4.0, so a direct `Fable.Core` reference must be 5.4.0 or later.

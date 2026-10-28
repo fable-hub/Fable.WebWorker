@@ -51,6 +51,12 @@ jobs:
         run: |
           npm ci
           npm run build
+      - name: Build the docs
+        if: runner.os == 'Linux'
+        working-directory: docs
+        run: |
+          npm ci
+          npm run build
       - name: Pack
         if: runner.os == 'Linux'
         run: ./build.sh pack --version 0.1.0-ci.${{ github.run_number }} --output artifacts/ci

@@ -1,0 +1,54 @@
+---
+slug: /
+title: Fable.WebWorker
+description: Start a web worker from F# without a string path to the worker file.
+hide_title: true
+hide_table_of_contents: true
+---
+
+import RecipeCards from '@site/src/components/RecipeCards';
+
+<div className="start-hero">
+<div>
+
+# Fable.WebWorker
+
+Start a web worker from F# without a string path to the worker file. A compiler plugin gives each worker definition a URL that bundlers such as Vite follow, and a small runtime answers requests in the worker and falls back to the main thread when the worker cannot answer.
+
+```sh
+dotnet add package Fable.WebWorker          # runtime and plugin
+dotnet add package Feliz.UseWebWorker       # optional React hook
+dotnet add package Fable.Ripple.WebWorker   # optional Fable.Ripple signals
+```
+
+</div>
+<div>
+
+```fsharp title="Primes.worker.fs"
+module MyApp.Primes
+
+open Fable.Core
+open Fable.WebWorker
+
+// countPrimesBelow: any F# function of the request
+let Worker =
+    WebWorker.define (fun limit ->
+        promise { return countPrimesBelow limit })
+```
+
+```fsharp title="Anywhere else"
+open Fable.WebWorker
+open MyApp
+
+let client = WebWorker.start Primes.Worker
+client.Dispatch 10000000 |> Promise.iter (printfn "%d primes")
+```
+
+</div>
+</div>
+
+## Recipes
+
+<RecipeCards />
+
+[Getting started](/getting-started) covers the setup, the [guides](/guides/rules) the rules and the runtime behaviour, and the [API reference](/api/fable-webworker) every member.

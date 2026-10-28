@@ -1,0 +1,45 @@
+---
+title: Ship workers in an Electron app
+sidebar_position: 12
+slug: electron
+description: The Vite settings for a renderer that loads a production build from file://.
+---
+
+An Electron renderer that loads its page with `file://` has no server, so every URL in the build has to be relative. This recipe lists the Vite settings that the integration tests of this repository run in Electron.
+
+## Vite configuration
+
+```js title="vite.config.js"
+export default {
+  // Relative asset URLs, so the build also loads from file://.
+  base: "./",
+  // "es" and "iife" both give one self-contained worker file.
+  worker: { format: "es" },
+};
+```
+
+The tests build a fixture with `worker.format` set to `'es'` and to `'iife'`, open the result from a `file://` URL in a hidden `BrowserWindow`, and check that the handler runs in a worker, that `InWorker` is true and that the console and the page report no errors:
+
+```js title="main.cjs"
+const { app, BrowserWindow } = require("electron");
+const { pathToFileURL } = require("node:url");
+const path = require("node:path");
+
+app.whenReady().then(() => {
+  const win = new BrowserWindow();
+  win.loadURL(pathToFileURL(path.join(__dirname, "dist", "index.html")).href);
+});
+```
+
+The test harness starts the app with Playwright's `_electron.launch`, which is also a way to test your own app.
+
+## How it works
+
+* The plugin emits `new Worker(new URL("./App.worker.fs.js", import.meta.url), ...)` ([How the plugin works](/guides/how-it-works)). The URL is relative to the module that contains the call, and `vite build` bundles the worker file and rewrites the URL. With `base: './'` the rewritten URL stays relative, so it resolves under `file://`.
+* Run `vite build` with `NODE_ENV` unset or `production`. A value of `development` or `test` makes a development build, and the runtime then reports every definition as inlined and runs it on the main thread. The test harness sets `production`, because Vitest sets `test` ([Bundler setup](/guides/bundler-setup#vite)).
+* With `.fs.jsx` or `.fs.tsx` output and a renderer that loads the Vite dev server in development, exclude the worker files and the modules they import from Fast Refresh, as in any browser. The pattern is in [Bundler setup](/guides/bundler-setup#fast-refresh). `.fs.js` and `.fs.ts` output needs none.
+
+## Watch out
+
+* The Electron test loads a production build only. Nothing in this repository tests a dev server inside Electron.
+* This package starts web workers, which exist in renderers. Workers in the Electron main process (Node `worker_threads`) are not covered.

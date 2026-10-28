@@ -1,0 +1,72 @@
+import {themes as prismThemes} from 'prism-react-renderer';
+import type {Config} from '@docusaurus/types';
+import type * as Preset from '@docusaurus/preset-classic';
+
+const config: Config = {
+  title: 'Fable.WebWorker',
+  tagline: 'Web workers for Fable without string paths',
+  favicon: 'img/favicon.svg',
+  url: 'https://caroott.github.io',
+  baseUrl: '/Fable.WebWorker/',
+  organizationName: 'caroott',
+  projectName: 'Fable.WebWorker',
+  trailingSlash: false,
+
+  onBrokenLinks: 'throw',
+  onBrokenAnchors: 'throw',
+  markdown: {
+    hooks: {onBrokenMarkdownLinks: 'throw'},
+  },
+
+  // Rspack (Docusaurus Faster) is off: its dev server spawns runaway workers after a hot update.
+  future: {v4: {fasterByDefault: false}},
+
+  i18n: {defaultLocale: 'en', locales: ['en']},
+
+
+  presets: [
+    [
+      'classic',
+      {
+        docs: {
+          routeBasePath: '/',
+          sidebarPath: './sidebars.ts',
+          editUrl: 'https://github.com/caroott/Fable.WebWorker/tree/main/docs/',
+        },
+        blog: false,
+        theme: {customCss: './src/css/custom.css'},
+      } satisfies Preset.Options,
+    ],
+  ],
+
+  themeConfig: {
+    navbar: {
+      title: 'Fable.WebWorker',
+      items: [
+        {type: 'doc', docId: 'getting-started', label: 'Getting started', position: 'left'},
+        {type: 'docSidebar', sidebarId: 'recipes', label: 'Recipes', position: 'left'},
+        {type: 'docSidebar', sidebarId: 'guides', label: 'Guides', position: 'left'},
+        {type: 'docSidebar', sidebarId: 'api', label: 'API', position: 'left'},
+        {href: 'https://github.com/caroott/Fable.WebWorker', label: 'GitHub', position: 'right'},
+      ],
+    },
+    footer: {
+      style: 'dark',
+      links: [
+        {
+          items: [
+            {label: 'GitHub', href: 'https://github.com/caroott/Fable.WebWorker'},
+            {label: 'MIT license', href: 'https://github.com/caroott/Fable.WebWorker/blob/main/LICENSE'},
+          ],
+        },
+      ],
+    },
+    prism: {
+      theme: prismThemes.oneLight,
+      darkTheme: prismThemes.vsDark,
+      additionalLanguages: ['fsharp', 'bash', 'diff'],
+    },
+  } satisfies Preset.ThemeConfig,
+};
+
+export default config;

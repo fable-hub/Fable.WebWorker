@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+    </PropertyGroup>
+
+    <!-- Recipe 1 -->
+    <ItemGroup>
+        <Compile Include="Responsive/Primes.worker.fs" />
+        <Compile Include="Responsive/Demo.fs" />
+    </ItemGroup>
+
+    <!-- Recipes 2 to 7 -->
+    <ItemGroup>
+        <Compile Include="Search/Products.worker.fs" />
+        <Compile Include="Search/Demo.fs" />
+        <Compile Include="ProcessFile/Summarize.worker.fs" />
+        <Compile Include="ProcessFile/Demo.fs" />
+        <Compile Include="ImagePixels/Filters.worker.fs" />
+        <Compile Include="ImagePixels/Demo.fs" />
+        <Compile Include="SeveralWorkers/PrimeChunks.worker.fs" />
+        <Compile Include="SeveralWorkers/Demo.fs" />
+        <Compile Include="Progress/Chunk.worker.fs" />
+        <Compile Include="Progress/Demo.fs" />
+        <Compile Include="Cancel/LongJob.worker.fs" />
+        <Compile Include="Cancel/Demo.fs" />
+    </ItemGroup>
+
+    <!-- Recipes 8 to 13 -->
+    <ItemGroup>
+        <Compile Include="Errors/Handlers.worker.fs" />
+        <Compile Include="Errors/Broken.worker.fs" />
+        <Compile Include="Errors/Demo.fs" />
+        <Compile Include="FelizComponent/Toggle.worker.fs" />
+        <Compile Include="FelizComponent/Demo.fs" />
+        <Compile Include="RippleComponent/Delay.worker.fs" />
+        <Compile Include="RippleComponent/View.fs" />
+        <Compile Include="RippleComponent/Demo.fs" />
+        <Compile Include="SharedCode/Shared.fs" />
+        <Compile Include="SharedCode/Stats.worker.fs" />
+        <Compile Include="SharedCode/Demo.fs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fable.WebWorker\Fable.WebWorker.fsproj" />
+        <ProjectReference Include="..\..\src\Feliz.UseWebWorker\Feliz.UseWebWorker.fsproj" />
+        <ProjectReference Include="..\..\src\Fable.Ripple.WebWorker\Fable.Ripple.WebWorker.fsproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Feliz" />
+        <PackageReference Include="Fable.Ripple.Dom" />
+        <!-- Fable.Ripple.Dom needs Fable.Core 5.4.0 through Glutinum.Web; the repository pins 5.2.0. -->
+        <PackageReference Include="Fable.Core" VersionOverride="5.4.0" />
+    </ItemGroup>
+</Project>

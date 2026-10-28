@@ -1,0 +1,34 @@
+---
+title: Show progress of a long job
+sidebar_position: 6
+slug: progress
+description: Cut a job into chunks, send them one after another and update a progress bar after each reply.
+---
+
+import ComponentRender from '@site/src/components/ComponentRender';
+import {ProgressDemo} from '@site/examples/fableoutput/Progress/Demo.jsx';
+import workerSource from '!!raw-loader!@site/examples/Progress/Chunk.worker.fs';
+import demoSource from '!!raw-loader!@site/examples/Progress/Demo.fs';
+
+A long job counts the primes below 6,000,000, and a progress bar shows how far it has come. The protocol is one request and one reply, so the worker cannot report progress while it runs. The page cuts the job into chunks, sends them one after another and updates the bar and the partial result after each reply.
+
+<ComponentRender
+  code={[
+    {fileName: 'Chunk.worker.fs', content: workerSource},
+    {fileName: 'Demo.fs', content: demoSource},
+  ]}
+>
+  <ProgressDemo />
+</ComponentRender>
+
+## How it works
+
+* The worker handles a range of numbers, which is one chunk. It has no knowledge of the job.
+* The loop awaits each reply before it sends the next chunk. The partial result is the sum of the replies so far.
+* Between two chunks the page is free to draw, so the bar moves. Try 10, 50 and 250 chunks: more chunks give a smoother bar and more round trips.
+* To keep a worker busy while the reply travels, dispatch two or three chunks at a time and update the bar as each one settles. One client still runs them one after another.
+
+## Watch out
+
+* The bar moves in steps of one chunk. A chunk that takes a second makes a bar that waits a second.
+* To stop a job in the middle, see [cancel a job](/recipes/cancel).

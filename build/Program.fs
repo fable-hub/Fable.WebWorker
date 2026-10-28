@@ -23,7 +23,7 @@ let Usage =
 Commands:
   test                          Run dotnet test and npm test for every test project under tests/
   pack [options]                Pack all packages into a local feed
-  format                        Format src, tests, build and the playground apps with fantomas
+  format                        Format src, tests, build, the docs examples and the playground apps with fantomas
   format-check                  Check formatting with fantomas without changing files
 
 Options for pack:
@@ -205,10 +205,24 @@ module Pack =
 module Format =
 
     // Fable writes package sources into src/fableoutput of each playground app, so only the top level of each src folder is listed.
+    // The docs examples are listed recursively. A Fable run writes into docs/examples/fableoutput, and a dotnet build writes generated .fs files into bin and obj, so those folders are left out.
+    let private docsExamples () =
+        let root = Path.Combine("docs", "examples")
+
+        let skipped (file: string) =
+            let segments = Path.GetRelativePath(root, file).Split([| '/'; '\\' |])
+            segments |> Array.exists (fun s -> s = "fableoutput" || s = "bin" || s = "obj")
+
+        Directory.GetFiles(root, "*.fs", SearchOption.AllDirectories)
+        |> Array.filter (skipped >> not)
+        |> Array.map (fun file -> file.Replace('\\', '/'))
+        |> Array.sort
+
     let private targets () = [
         "src"
         "tests"
         "build"
+        yield! docsExamples ()
         yield! Directory.GetFiles("playground/feliz/src", "*.fs") |> Array.sort
         yield! Directory.GetFiles("playground/ripple/src", "*.fs") |> Array.sort
     ]

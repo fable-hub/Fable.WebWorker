@@ -1,0 +1,38 @@
+---
+title: Handle errors from the worker
+sidebar_position: 8
+slug: errors
+description: A handler that throws, a request that cannot be cloned, a worker that fails to load, and what InWorker reports.
+---
+
+import ComponentRender from '@site/src/components/ComponentRender';
+import {ErrorsDemo} from '@site/examples/fableoutput/Errors/Demo.jsx';
+import handlersSource from '!!raw-loader!@site/examples/Errors/Handlers.worker.fs';
+import brokenSource from '!!raw-loader!@site/examples/Errors/Broken.worker.fs';
+import demoSource from '!!raw-loader!@site/examples/Errors/Demo.fs';
+
+A request can fail in three ways, and the outcome differs: the promise rejects and the worker keeps working, the request never leaves the page, or the worker never loads and the request runs on the main thread. The demo has one button per case, plus one for `Terminate`, and prints the outcome with the value of `InWorker`.
+
+<ComponentRender
+  code={[
+    {fileName: 'Handlers.worker.fs', content: handlersSource},
+    {fileName: 'Broken.worker.fs', content: brokenSource},
+    {fileName: 'Demo.fs', content: demoSource},
+  ]}
+>
+  <ErrorsDemo />
+</ComponentRender>
+
+## How it works
+
+* A handler that throws or rejects makes `Dispatch` reject with an `Error` that carries the message. Only the message crosses the boundary, so the error on the page is a new one, not the exception object of the handler. The client stays in the worker and answers the next request.
+* A function value cannot be structured-cloned, so `postMessage` throws inside `Dispatch`. The promise rejects with a `DataCloneError`, the request never reaches the worker, and the client stays in it. A result that cannot be cloned rejects too, with the message of the clone error.
+* `Broken.Worker` throws while its file loads in the worker. The page imports the same module, so the throw is guarded by `WebWorker.isWorkerScope ()`. The browser reports a script error, and the client terminates the worker, writes one `console.error` and runs the handler on the main thread. The promise resolves, `InWorker` turns false, and the reply says the handler did not run in a worker. A fallback never rejects.
+* `InWorker` is true while requests go to a worker. It turns false on a fallback and on `Terminate`, and a definition with `Ctor = None` starts with false. Later requests then run on the main thread.
+* The cases use `WebWorker.start` and a fresh client per click, because they read `InWorker` and call `Terminate` ([hook or client](/recipes/feliz-component#watch-out)). A client that has fallen back stays on the main thread.
+
+## Watch out
+
+* The script error case writes a message to the browser console on purpose. [Troubleshooting](/guides/troubleshooting) lists every message.
+* A request that was running in the worker during a fallback runs again on the main thread, so keep handlers free of effects that cannot repeat ([handler assumptions](/guides/fallback-and-errors#handler-assumptions)).
+* There is no timeout and a worker that the browser kills silently is not detected. A request to such a worker stays pending ([Fallback and errors](/guides/fallback-and-errors)).

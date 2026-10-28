@@ -1,0 +1,35 @@
+---
+title: Search a large list while the user types
+sidebar_position: 2
+slug: search-while-typing
+description: Filter 200,000 product names in a worker on every keystroke and show only the answer to the newest request.
+---
+
+import ComponentRender from '@site/src/components/ComponentRender';
+import {SearchDemo} from '@site/examples/fableoutput/Search/Demo.jsx';
+import workerSource from '!!raw-loader!@site/examples/Search/Products.worker.fs';
+import demoSource from '!!raw-loader!@site/examples/Search/Demo.fs';
+
+A text box filters a list of 200,000 product names. Each keystroke sends the text to a worker, which answers with the first ten matches and the number of matches. The list exists only inside the worker.
+
+<ComponentRender
+  code={[
+    {fileName: 'Products.worker.fs', content: workerSource},
+    {fileName: 'Demo.fs', content: demoSource},
+  ]}
+>
+  <SearchDemo />
+</ComponentRender>
+
+## How it works
+
+* The worker builds the names from their index in a `lazy` value, on its first request. The page never builds, receives or clones the list. A request holds the query text and two numbers, and the answer holds ten names and a few numbers.
+* The component sends a request on every change of the text. It takes the next number from a ref before it dispatches, and shows the answer only if that number is still the newest when the answer arrives. Any other answer is dropped and counted.
+* One worker runs a synchronous handler for one request at a time and answers in request order. An answer is stale when a newer keystroke arrived before it came back, which fast typing causes. A handler that awaits, a main-thread fallback or several workers can also answer out of order. The checkbox makes the handler wait a random time before it replies, so answers overtake each other and the dropped counter rises.
+* The check hides stale answers. It does not stop the work for them. [Cancel a job](/recipes/cancel) shows how to stop a job.
+* [`Signal.WebWorker.map`](/recipes/ripple-component) of Fable.Ripple keeps a generation counter like this one and drops the results of overtaken requests, so a signal of the query text needs no check of its own.
+
+## Watch out
+
+* Keep large data in the worker and send small requests. A request that carries the list is cloned in full every time ([handler assumptions](/guides/fallback-and-errors#handler-assumptions)).
+* Build large data lazily or inside the handler. An eager value at module level of a `*.worker.fs` file also runs on the page, which imports the file to get the definition.

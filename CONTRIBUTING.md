@@ -35,7 +35,11 @@ Git ignores `artifacts/`.
 
 ## Formatting
 
-fantomas formats `src`, `tests`, `build` and the `.fs` files directly in `playground/feliz/src` and `playground/ripple/src` (the build lists them at run time and skips `src/fableoutput` of each app, where a Fable run writes the `.fs` files of packages). The settings are in `.editorconfig`. CI runs `./build.sh format-check`, so run `./build.sh format` before you push.
+fantomas formats `src`, `tests`, `build`, the `.fs` files under `docs/examples` (without `fableoutput`, `bin` and `obj`) and the `.fs` files directly in `playground/feliz/src` and `playground/ripple/src` (the build lists them at run time and skips `src/fableoutput` of each app, where a Fable run writes the `.fs` files of packages). The settings are in `.editorconfig`. CI runs `./build.sh format-check`, so run `./build.sh format` before you push.
+
+## Documentation
+
+The site in `docs/` is Docusaurus with F# examples in `docs/examples`: run `cd docs && npm install && npm start` to compile them with Fable and serve the site, and `npm run build` for the production build that CI runs. A recipe is a page in `docs/docs/recipes` plus a folder `docs/examples/<Recipe>/`, listed in its `ItemGroup` of `docs/examples/Examples.fsproj`, plus a card in `docs/src/components/RecipeCards/recipes.ts`. The `docs` workflow publishes the site to GitHub Pages on every push to `main`.
 
 ## Lock files
 
@@ -43,10 +47,10 @@ fantomas formats `src`, `tests`, `build` and the `.fs` files directly in `playgr
 
 ## Fable watch and plugin changes
 
-The playground apps and the test projects in this repository run Fable against the packages' sources, so they load the plugin from the plugin project. These points apply to such projects:
+The playground apps, the docs examples and the test projects in this repository run Fable against the packages' sources, so they load the plugin from the plugin project. These points apply to such projects:
 
 * `fable watch` keeps the plugin it loaded at startup. After a change to the plugin source, restart watch. The restart rebuilds the plugin, so no separate build step is needed.
 * Watch uses the plugin from `bin/Debug`. A one-shot `dotnet fable` run uses `bin/Release`.
 * On Windows, a rebuild while watch is running fails because `fable.exe` locks the DLL. Linux does not lock it, but watch still keeps the old plugin.
 * A renamed worker file leaves its old output file behind until you clean the output folder.
-* Fable must never compile the plugin project. Pass `--exclude Fable.WebWorker.CompilerPlugins` to every Fable command of a project that references the plugin project from source in this repository (the playground apps and the test projects). For the same reason the plugin package contains a DLL only and has no `fable/` folder, so a consumer of the NuGet package needs no `--exclude`.
+* Fable must never compile the plugin project. Pass `--exclude Fable.WebWorker.CompilerPlugins` to every Fable command of a project that references the plugin project from source in this repository (the playground apps, the docs examples and the test projects). For the same reason the plugin package contains a DLL only and has no `fable/` folder, so a consumer of the NuGet package needs no `--exclude`.

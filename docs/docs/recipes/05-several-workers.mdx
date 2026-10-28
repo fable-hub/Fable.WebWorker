@@ -1,0 +1,35 @@
+---
+title: Spread work across several workers
+sidebar_position: 5
+slug: several-workers
+description: Split a prime count into chunks and run them on 1, 2, 4 and as many workers as the device has cores.
+---
+
+import ComponentRender from '@site/src/components/ComponentRender';
+import {WorkersDemo} from '@site/examples/fableoutput/SeveralWorkers/Demo.jsx';
+import workerSource from '!!raw-loader!@site/examples/SeveralWorkers/PrimeChunks.worker.fs';
+import demoSource from '!!raw-loader!@site/examples/SeveralWorkers/Demo.fs';
+
+One job counts the primes below 4,000,000. The page cuts the range into 40 chunks, deals them to k clients and waits for all replies with `Promise.all`. The button runs the job with 1, 2, 4 and as many workers as `navigator.hardwareConcurrency` reports, and the table compares the times.
+
+<ComponentRender
+  code={[
+    {fileName: 'PrimeChunks.worker.fs', content: workerSource},
+    {fileName: 'Demo.fs', content: demoSource},
+  ]}
+>
+  <WorkersDemo />
+</ComponentRender>
+
+## How it works
+
+* Every call of `WebWorker.start` on the same definition creates its own worker with its own thread. The definition is written once.
+* One client is one worker. A worker handles messages from its queue one at a time, and a synchronous handler does not return to the queue before it ends. Requests on one client therefore run one after another, however many are dispatched at once. Requests on different clients run at the same time.
+* Chunk `i` goes to client `i % k`. Primes get more expensive to test as the numbers grow, so dealing the chunks round-robin gives each client a similar mix of cheap and expensive ones.
+* Each client first gets a tiny request. Its reply shows that the worker script has loaded, so the timing starts after the startup cost.
+* The `finally` block terminates every client, also when a request rejects.
+
+## Watch out
+
+* More workers than cores do not help. The speedup stops near the number of cores, and the table shows what this device does. Each worker also takes memory and a script load.
+* Chunks that are too large leave workers idle at the end of the job. Chunks that are too small spend the time on messages.

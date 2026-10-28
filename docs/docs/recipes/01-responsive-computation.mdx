@@ -1,0 +1,35 @@
+---
+title: Keep the page responsive during a heavy computation
+sidebar_position: 1
+slug: responsive-computation
+description: Count primes in a worker and on the main thread, and watch a frame counter keep running or freeze.
+---
+
+import ComponentRender from '@site/src/components/ComponentRender';
+import {PrimesDemo} from '@site/examples/fableoutput/Responsive/Demo.jsx';
+import workerSource from '!!raw-loader!@site/examples/Responsive/Primes.worker.fs';
+import demoSource from '!!raw-loader!@site/examples/Responsive/Demo.fs';
+
+A button starts a computation that takes a second or more, and the page must keep drawing and answering input meanwhile. The demo counts the primes below a limit once in a worker and once on the main thread, with a frame counter that shows the difference.
+
+<ComponentRender
+  code={[
+    {fileName: 'Primes.worker.fs', content: workerSource},
+    {fileName: 'Demo.fs', content: demoSource},
+  ]}
+>
+  <PrimesDemo />
+</ComponentRender>
+
+## How it works
+
+* `Primes.Worker` is a module-level `WebWorker.define` in a `*.worker.fs` file. The compiler plugin adds the worker URL, so no code names the file.
+* `React.useWebWorker` starts the worker when the component mounts, so a click finds it loaded. A request sent right after a start waits until the worker script has loaded.
+* `{ Primes.Worker with Ctor = None }` runs the same handler on the main thread ([force the main thread](/recipes/testing#force-the-main-thread)), so a second hook gives the main-thread count.
+* The reply carries `WebWorker.isWorkerScope ()`, which is true in the worker and false on the main thread.
+* The frame counter counts `requestAnimationFrame` callbacks. The main-thread count blocks them for its whole run. The demo waits for one paint before it starts, so the status text shows first.
+
+## Watch out
+
+* A worker does not make the handler faster. It keeps the page free while the handler runs, and the elapsed time includes the message round trip.
+* Requests and results are structured clones, which is why the result is a record of plain values ([handler assumptions](/guides/fallback-and-errors#handler-assumptions)).

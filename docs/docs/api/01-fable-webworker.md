@@ -1,0 +1,95 @@
+---
+title: Fable.WebWorker
+sidebar_position: 1
+slug: fable-webworker
+description: The runtime package. WebWorker.define, WebWorker.start, WorkerDef, WorkerClient, WorkerInstance, isWorkerScope and warmUp.
+---
+
+Namespace `Fable.WebWorker`. The package contains the runtime and brings `Fable.WebWorker.CompilerPlugins` along. Requests and results cross the worker boundary by structured clone, so use plain data: records, arrays, primitives and unions ([handler assumptions](/guides/fallback-and-errors#handler-assumptions)).
+
+## WebWorker
+
+An abstract sealed class that holds the static members below.
+
+### define
+
+```fsharp
+static member define:
+    handle: ('Req -> JS.Promise<'Res>) * ?ctor: (unit -> WorkerInstance) -> WorkerDef<'Req, 'Res>
+```
+
+Defines a worker. Call it at module level in the file that becomes the worker ([rules](/guides/rules)). The compiler plugin supplies `ctor` and the ID, so calls pass only the handler. Inside a worker the handler is registered under the ID, and outside a worker the call only records the definition. Without the plugin, `Ctor` is `None` and `define` logs a warning, and the definition runs on the main thread.
+
+### start
+
+```fsharp
+static member start: def: WorkerDef<'Req, 'Res> -> WorkerClient<'Req, 'Res>
+```
+
+Starts the worker of a definition and returns a client. The client runs on the main thread from the start when the definition has no constructor, the page has no `Worker`, `define` ran more than once on the page for the ID, or the dev server inlined the definition. The last two cases log an error.
+
+After the start, the client falls back to the main thread on the conditions in [Fallback and errors](/guides/fallback-and-errors#fallback). An explicit constructor has to return a fresh worker that runs this runtime, or its requests stay pending.
+
+### isWorkerScope
+
+```fsharp
+static member isWorkerScope: unit -> bool
+```
+
+True inside a dedicated worker, false on the main thread and in other worker kinds. A handler can use it to report where it ran.
+
+### warmUp
+
+```fsharp
+static member warmUp:
+    def: WorkerDef<'Req, 'Res> * req: 'Req * ?timeoutMs: int -> JS.Promise<unit>
+```
+
+Starts the worker, sends `req` once and terminates it. Use it in Storybook loaders and vitest-browser setups, where the first worker script waits behind the transform of every story. The promise never rejects: it resolves after the first reply, a script error, a throwing constructor or the timeout (`timeoutMs`, 60 s by default), and at once when the definition has no constructor or the page has no `Worker`. A reply of "noHandler" or "ambiguous" is logged with the worker ID.
+
+TypeScript cannot import `warmUp` from the package, because the package's output path contains its version. Re-export it from your own F# module: `let warmUp def req = WebWorker.warmUp (def, req)`.
+
+## WorkerDef
+
+```fsharp
+type WorkerDef<'Req, 'Res> =
+    { Id: string
+      Ctor: (unit -> WorkerInstance) option
+      Handle: 'Req -> JS.Promise<'Res> }
+```
+
+A worker definition, created by `WebWorker.define`. `Id` is the ID the plugin derives from the call site, and empty when the definition has no plugin-made constructor ([worker IDs](/guides/how-it-works#worker-ids)). `Ctor` creates the worker. `Handle` answers one request, inside the worker or on the main thread after a fallback.
+
+`{ Primes.Worker with Ctor = None }` is a definition that always runs on the main thread.
+
+## WorkerClient
+
+```fsharp
+type WorkerClient<'Req, 'Res> =
+    { Dispatch: 'Req -> JS.Promise<'Res>
+      Terminate: unit -> unit
+      mutable InWorker: bool }
+```
+
+The result of `WebWorker.start`.
+
+* `Dispatch req` sends one request and returns a promise of the result. It rejects when the handler throws or rejects and when the request or result cannot be cloned ([rejections](/guides/fallback-and-errors#rejections)). A fallback never rejects.
+* `Terminate ()` stops the worker. Pending requests stay unsettled, and later ones run on the main thread.
+* `InWorker` is true while requests go to a worker. The runtime sets it to false after a fallback and when `Terminate` runs. A client that runs on the main thread from the start has it false.
+
+## WorkerInstance
+
+```fsharp
+[<AllowNullLiteral>]
+type WorkerInstance =
+    abstract postMessage: obj -> unit
+    abstract terminate: unit -> unit
+    abstract onmessage: (obj -> unit) with get, set
+    abstract onerror: (obj -> unit) with get, set
+```
+
+A binding of the browser `Worker` class that declares the members the runtime uses. `postMessage` copies the message with the structured clone algorithm, `terminate` stops the worker at once, `onmessage` receives the messages the worker posts and `onerror` receives its script errors.
+
+## Fable.WebWorker.Internal
+
+The module `Internal` is public for the tests and is not part of the supported API. It may change in any release.

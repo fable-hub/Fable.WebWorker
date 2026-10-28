@@ -1,0 +1,35 @@
+---
+title: Edit image pixels without freezing the page
+sidebar_position: 4
+slug: image-pixels
+description: Apply a grayscale and a box blur filter to canvas pixels in a worker while a slider stays usable.
+---
+
+import ComponentRender from '@site/src/components/ComponentRender';
+import {ImageDemo} from '@site/examples/fableoutput/ImagePixels/Demo.jsx';
+import workerSource from '!!raw-loader!@site/examples/ImagePixels/Filters.worker.fs';
+import demoSource from '!!raw-loader!@site/examples/ImagePixels/Demo.fs';
+
+A canvas shows a generated 800 by 600 image, and a second canvas shows it after a filter. The page reads the pixels with `getImageData`, a worker applies grayscale and a box blur, and the page draws the returned pixels with `putImageData`. Each change of the slider or the checkbox filters the original again and shows the times.
+
+<ComponentRender
+  code={[
+    {fileName: 'Filters.worker.fs', content: workerSource},
+    {fileName: 'Demo.fs', content: demoSource},
+  ]}
+>
+  <ImageDemo />
+</ComponentRender>
+
+## How it works
+
+* `ImageData` can be structured-cloned, so it goes in the request and comes back in the result. The worker builds a new `ImageData` for its answer.
+* The page keeps the unfiltered pixels and sends them again for every change of the controls. The blur never compounds on an earlier result.
+* The blur is two passes of a sliding window sum, one along the rows and one along the columns, so its cost grows with the pixel count and hardly with the radius.
+* The round trip is the time from the dispatch to the end of `putImageData`. It is larger than the filter time by the cost of copying 1.9 MB each way and of drawing. The first request also waits for the worker script.
+* A slider can send many requests. The component numbers them and draws only the newest answer, as in [search while typing](/recipes/search-while-typing).
+
+## Watch out
+
+* The runtime clones every request and result and has no support for transferables. Each request copies the pixels to the worker and each answer copies them back. For a small image or a cheap filter the copies can cost more than the filter ([handler assumptions](/guides/fallback-and-errors#handler-assumptions)).
+* The canvas drawing code runs only in effects, because the page is also rendered without a DOM when the site is built.

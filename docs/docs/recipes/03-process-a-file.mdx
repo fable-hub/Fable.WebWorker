@@ -1,0 +1,34 @@
+---
+title: Process a file the user picks
+sidebar_position: 3
+slug: process-a-file
+description: Send a File to a worker that counts lines and words and computes a SHA-256 hash.
+---
+
+import ComponentRender from '@site/src/components/ComponentRender';
+import {FileDemo} from '@site/examples/fableoutput/ProcessFile/Demo.jsx';
+import workerSource from '!!raw-loader!@site/examples/ProcessFile/Summarize.worker.fs';
+import demoSource from '!!raw-loader!@site/examples/ProcessFile/Demo.fs';
+
+The user picks a file and the page shows its size, line count, word count and SHA-256 hash. The `File` goes to a worker, which reads it, so the page never touches the content. The button creates a sample file in the page, so the demo works without a file of your own.
+
+<ComponentRender
+  code={[
+    {fileName: 'Summarize.worker.fs', content: workerSource},
+    {fileName: 'Demo.fs', content: demoSource},
+  ]}
+>
+  <FileDemo />
+</ComponentRender>
+
+## How it works
+
+* `File` and `Blob` can be structured-cloned, so the file is the request. The result is a record of plain values.
+* The worker reads the file once with `file.arrayBuffer()`, hashes the bytes with `crypto.subtle.digest` and decodes the same bytes with `TextDecoder` to count lines and words.
+* The sample is an in-memory `File` made from a string, which the worker cannot tell from a file on disk.
+* A rejection reaches the page as a rejected promise. The component catches it and shows the message ([rejections](/guides/fallback-and-errors#rejections)).
+
+## Watch out
+
+* Cloning a `File` passes a reference to its data, so the request itself is cheap. The worker holds the whole content in memory, as bytes and again as the decoded string. A file of several hundred megabytes needs `file.slice` and a loop over parts instead.
+* `crypto.subtle` exists only in a secure context, which means HTTPS or `localhost`. On a plain HTTP page the request rejects with an `Error` whose message comes from the `TypeError` in the worker.

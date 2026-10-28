@@ -1,0 +1,35 @@
+---
+title: Run a worker from a Feliz component
+sidebar_position: 9
+slug: feliz-component
+description: React.useWebWorker starts the worker with the component, keeps dispatch stable, and stops the worker on unmount or when the definition changes.
+---
+
+import ComponentRender from '@site/src/components/ComponentRender';
+import {HookDemo} from '@site/examples/fableoutput/FelizComponent/Demo.jsx';
+import workerSource from '!!raw-loader!@site/examples/FelizComponent/Toggle.worker.fs';
+import demoSource from '!!raw-loader!@site/examples/FelizComponent/Demo.fs';
+
+A component needs a worker for as long as it is on the screen and no longer. The demo mounts and unmounts a component that calls `React.useWebWorker`, and switches the definition it gets between `Toggle.Double` and `Toggle.Square`, two definitions in one worker file.
+
+<ComponentRender
+  code={[
+    {fileName: 'Toggle.worker.fs', content: workerSource},
+    {fileName: 'Demo.fs', content: demoSource},
+  ]}
+>
+  <HookDemo />
+</ComponentRender>
+
+## How it works
+
+* The hook starts the worker in an effect, so it starts after the first render. On unmount, or when `def` is another value, it calls `Terminate` on the client and the effect starts a new one for the new definition. Open the Threads pane of the browser devtools to watch the workers come and go.
+* `HookDemo` picks between the module-level values `Toggle.Double` and `Toggle.Square` with an `if`, so the worker survives rerenders and changes only on a switch.
+* `dispatch` is memoized on `def`. The counter under the buttons reads 1 after the mount, stays there after Rerender, and grows by one with each switch. It is safe in the dependency array of your own effects.
+* A request sent before the effect has started the worker for the current `def` runs the handler on the main thread: a call during render, or from a layout effect of the first render. The same holds after the client fell back. Send requests from event handlers and effects.
+* `Terminate` leaves requests that are still pending unsettled, so a `Promise.iter` that sets state never runs for a component that unmounted first.
+
+## Watch out
+
+* A definition created during render is a new value on every render and starts a new worker each time. Keep definitions at module level ([`React.useWebWorker`](/api/feliz-usewebworker)).
+* The hook returns the definition and `dispatch`, not the client. When you need `Terminate` or `InWorker`, or a variable number of clients (a hook cannot run in a loop), call `WebWorker.start` from an event handler or an effect and terminate the client yourself, as the [error cases](/recipes/errors) and [several workers](/recipes/several-workers) do.

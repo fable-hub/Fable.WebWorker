@@ -1,0 +1,53 @@
+---
+title: Test code that uses workers
+sidebar_position: 11
+slug: testing
+description: Why handlers run on the main thread under Node and jsdom, how to force that anywhere, and how to get real workers in a browser test.
+---
+
+A test runner that runs in Node has no `Worker` global, and neither has jsdom. `WebWorker.start` then returns a client that calls the handler on the main thread, without a console message, so a test can dispatch to a definition and check the result. The test below runs unchanged in Vitest with the `node` or the `jsdom` environment:
+
+```fsharp
+module Tests.Primes
+
+open Fable.Core
+open Fable.WebWorker
+
+type Matchers =
+    abstract toBe: obj -> unit
+
+[<Import("test", "vitest")>]
+let test (name: string) (body: unit -> JS.Promise<unit>) : unit = jsNative
+
+[<Import("expect", "vitest")>]
+let expect (actual: obj) : Matchers = jsNative
+
+test "counts the primes below 100" (fun () -> promise {
+    let client = WebWorker.start Primes.Worker
+    let! reply = client.Dispatch 100
+
+    expect(reply.count).toBe 25
+    expect(reply.inWorker).toBe false
+    expect(client.InWorker).toBe false
+})
+```
+
+`Primes.Worker` is the definition of [the first recipe](/recipes/responsive-computation). The plugin runs as in the app. Without it, `define` logs one warning and the handler still runs on the main thread.
+
+## Force the main thread
+
+`{ def with Ctor = None }` is the same definition without a worker constructor, so `WebWorker.start` runs it on the main thread in any environment, including a browser. Use it to test the handler in a browser test, or to compare the main-thread run with the worker run. It logs nothing. A `Ctor` set to `None` and a missing `Worker` global are the only fallbacks without a console message.
+
+## Run real workers
+
+A browser test runner has a `Worker` global and serves the worker file, so `WebWorker.start` starts real workers there. Vitest browser mode and Playwright are such runners. This repository's integration tests drive Chromium with Playwright against a Vite dev server and production builds, and check `InWorker` and the `inWorker` field of the reply in each case.
+
+The first worker script can wait several seconds behind a dev server. `WebWorker.warmUp (def, req)` in a Storybook loader or a test setup loads the worker file ahead of the test:
+
+```fsharp
+do! WebWorker.warmUp (Primes.Worker, 1)
+```
+
+* It starts a worker, sends it `req`, and terminates it after the first reply. The handler runs once, so pass a cheap request.
+* The promise resolves after the first reply, after a script error, when the constructor throws, and after the timeout, 60 seconds unless you pass `timeoutMs` as the third argument. It resolves at once for a definition without a constructor and when the page has no `Worker` global. It never rejects.
+* A reply of "noHandler" or "ambiguous" is logged with the worker ID. `warmUp` itself logs nothing for a script error or a constructor that throws. The client reports those when it starts ([Fallback and errors](/guides/fallback-and-errors)).

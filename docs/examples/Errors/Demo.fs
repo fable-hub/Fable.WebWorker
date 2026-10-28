@@ -1,0 +1,104 @@
+module Errors.Demo
+
+open Fable.Core
+open Feliz
+open Fable.WebWorker
+open Errors
+
+[<Emit("$0.name")>]
+let private errorName (e: exn) : string = jsNative
+
+// The handler throws: the promise rejects with the message and the client keeps its worker.
+let private handlerThrows () = promise {
+    let client = WebWorker.start Handlers.Sum
+
+    let! outcome =
+        client.Dispatch(-5)
+        |> Promise.map (fun r -> $"resolved with {r.sum}")
+        |> Promise.catch (fun e -> $"rejected with \"{e.Message}\"")
+
+    let! next = client.Dispatch 100
+    let inWorker = client.InWorker
+    client.Terminate()
+
+    return
+        $"Dispatch -5 {outcome}. The next request, 100, resolved with {next.sum} "
+        + $"(handler in a worker: {next.inWorker}). InWorker is {inWorker}."
+}
+
+// A function value cannot be cloned: postMessage throws and the request never reaches the worker.
+let private cannotClone () = promise {
+    let client = WebWorker.start Handlers.Echo
+
+    let! outcome =
+        client.Dispatch(box (fun () -> 1))
+        |> Promise.map (fun _ -> "resolved")
+        |> Promise.catch (fun e -> $"rejected with {errorName e}")
+
+    let! next = client.Dispatch(box 1)
+    let inWorker = client.InWorker
+    client.Terminate()
+
+    return
+        $"A request with a function value {outcome}. The next request ran in a worker: {next.inWorker}. "
+        + $"InWorker is {inWorker}."
+}
+
+// The worker script throws while it loads: the request still resolves, on the main thread.
+let private scriptError () = promise {
+    let client = WebWorker.start Broken.Worker
+    let before = client.InWorker
+    let! reply = client.Dispatch 41
+
+    return
+        $"Worker script that throws on load: InWorker is {before} before the request and {client.InWorker} after it. "
+        + $"The request resolved with {reply.value} (handler in a worker: {reply.inWorker})."
+}
+
+// Terminate switches the client to the main thread.
+let private afterTerminate () = promise {
+    let client = WebWorker.start Handlers.Echo
+    let before = client.InWorker
+    let! first = client.Dispatch(box 1)
+    client.Terminate()
+    let! second = client.Dispatch(box 2)
+
+    return
+        $"InWorker is {before} before Terminate and {client.InWorker} after it. "
+        + $"Handler in a worker: {first.inWorker} for the first request, {second.inWorker} for the second."
+}
+
+[<ReactComponent>]
+let ErrorsDemo () =
+    let outcome, setOutcome = React.useState "Press a button."
+    let busy, setBusy = React.useState false
+
+    let run (case: unit -> JS.Promise<string>) =
+        setBusy true
+
+        case ()
+        |> Promise.catch (fun e -> $"The case failed: {e.Message}")
+        |> Promise.iter (fun text ->
+            setOutcome text
+            setBusy false
+        )
+
+    let caseButton (label: string) (case: unit -> JS.Promise<string>) =
+        Html.button [
+            prop.text label
+            prop.disabled busy
+            prop.onClick (fun _ -> run case)
+        ]
+
+    Html.div [
+        Html.div [
+            prop.style [ style.display.flex; style.flexWrap.wrap; style.gap 12 ]
+            prop.children [
+                caseButton "Handler throws" handlerThrows
+                caseButton "Request cannot be cloned" cannotClone
+                caseButton "Worker script fails to load" scriptError
+                caseButton "Terminate, then dispatch" afterTerminate
+            ]
+        ]
+        Html.p [ prop.text outcome ]
+    ]

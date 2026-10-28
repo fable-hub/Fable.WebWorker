@@ -2,6 +2,9 @@
   <Folder Name="/build/">
     <Project Path="build/Build.fsproj" />
   </Folder>
+  <Folder Name="/docs/">
+    <Project Path="docs/examples/Examples.fsproj" />
+  </Folder>
   <Folder Name="/playground/">
     <Project Path="playground/feliz/src/Playground.Feliz.fsproj" />
     <Project Path="playground/ripple/src/Playground.Ripple.fsproj" />
