@@ -111,10 +111,10 @@ let private startScope () : DomItem =
 
 let private describe (state: WorkerResult<string>) =
     match state with
-    | Loading -> "Loading"
-    | Reloading value -> $"Reloading {value}"
-    | Loaded value -> $"Loaded {value}"
-    | Failed message -> $"Failed {message}"
+    | WorkerResult.Loading -> "Loading"
+    | WorkerResult.Reloading value -> $"Reloading {value}"
+    | WorkerResult.Loaded value -> $"Loaded {value}"
+    | WorkerResult.Failed message -> $"Failed {message}"
 
 let private mapRequest () : DomItem =
     let request = Var.create { Value = 1 }

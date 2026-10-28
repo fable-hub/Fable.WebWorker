@@ -6,10 +6,10 @@ open Fable.Ripple.WebWorker
 
 let describe (state: WorkerResult<AppWorker.Reply>) =
     match state with
-    | Loading -> "loading"
-    | Reloading reply -> $"reloading {reply.value}"
-    | Loaded reply -> $"loaded {reply.value}"
-    | Failed message -> $"failed {message}"
+    | WorkerResult.Loading -> "loading"
+    | WorkerResult.Reloading reply -> $"reloading {reply.value}"
+    | WorkerResult.Loaded reply -> $"loaded {reply.value}"
+    | WorkerResult.Failed message -> $"failed {message}"
 
 let view () =
     let request = Var.create 41
@@ -21,7 +21,7 @@ let view () =
     reply
     |> Signal.subscribe (
         function
-        | Loaded r -> Report.record (string r.value) {| handlerInWorker = r.inWorker |}
+        | WorkerResult.Loaded r -> Report.record (string r.value) {| handlerInWorker = r.inWorker |}
         | _ -> ()
     )
     |> ignore

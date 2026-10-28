@@ -32,10 +32,10 @@ let resultArea (text: unit -> string) =
 /// The state of a Signal.WebWorker.map signal as one line. The function shows a result.
 let describe (showResult: 'Res -> string) (state: WorkerResult<'Res>) =
     match state with
-    | Loading -> "Loading"
-    | Reloading res -> $"Reloading, last result: {showResult res}"
-    | Loaded res -> $"Loaded: {showResult res}"
-    | Failed message -> $"Failed: {message}"
+    | WorkerResult.Loading -> "Loading"
+    | WorkerResult.Reloading res -> $"Reloading, last result: {showResult res}"
+    | WorkerResult.Loaded res -> $"Loaded: {showResult res}"
+    | WorkerResult.Failed message -> $"Failed: {message}"
 
 let describePrimes =
     describe (fun (r: {| count: int; inWorker: bool |}) -> $"{r.count} primes, inWorker {r.inWorker}")
@@ -67,7 +67,7 @@ let reactiveCount () =
     state
     |> Signal.subscribe (
         function
-        | Loaded _ -> resultsShown.Value <- resultsShown.Peek() + 1
+        | WorkerResult.Loaded _ -> resultsShown.Value <- resultsShown.Peek() + 1
         | _ -> ()
     )
     |> ignore

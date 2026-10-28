@@ -5,6 +5,9 @@ open Fable.Ripple
 open Fable.WebWorker
 
 /// The state of the latest request of Signal.WebWorker.map.
+/// The cases need the type name (WorkerResult.Loading), so a RemoteData type of your own with the same case
+/// names cannot shadow them.
+[<RequireQualifiedAccess>]
 type WorkerResult<'Res> =
     /// A request is running and no result has loaded since the start or since the last failure.
     | Loading
@@ -39,7 +42,7 @@ module Signal =
         /// A request that a newer one overtook can finish later. The signal drops its result.
         let map (def: WorkerDef<'Req, 'Res>) (request: Signal<'Req>) : Signal<WorkerResult<'Res>> =
             let client = start def
-            let result = Var.create Loading
+            let result = Var.create WorkerResult.Loading
             let generation = ref 0
 
             request
@@ -52,20 +55,20 @@ module Signal =
 
                     result.Value <-
                         match result.Peek() with
-                        | Loaded previous
-                        | Reloading previous -> Reloading previous
-                        | Loading
-                        | Failed _ -> Loading
+                        | WorkerResult.Loaded previous
+                        | WorkerResult.Reloading previous -> WorkerResult.Reloading previous
+                        | WorkerResult.Loading
+                        | WorkerResult.Failed _ -> WorkerResult.Loading
 
                     client.Dispatch req
                     |> Promise.eitherEnd
                         (fun res ->
                             if mine = generation.Value then
-                                result.Value <- Loaded res
+                                result.Value <- WorkerResult.Loaded res
                         )
                         (fun e ->
                             if mine = generation.Value then
-                                result.Value <- Failed(messageOf (box e))
+                                result.Value <- WorkerResult.Failed(messageOf (box e))
                         )
                 )
             )
