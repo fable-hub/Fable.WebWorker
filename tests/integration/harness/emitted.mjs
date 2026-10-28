@@ -65,6 +65,12 @@ export function parseId(id) {
 }
 
 /**
+ * The worker name option for an ID: every `:` replaced by `_`, because `:` is not allowed in Windows file names.
+ * @param {string} id
+ */
+export const safeName = (id) => id.replaceAll(":", "_");
+
+/**
  * Warnings and errors in a Fable log, with the source position of each.
  * @param {string} log
  * @returns {{ severity: string, file: string, line: number, column: number, message: string }[]}

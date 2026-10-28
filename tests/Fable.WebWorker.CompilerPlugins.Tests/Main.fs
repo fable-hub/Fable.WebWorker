@@ -226,6 +226,16 @@ let outputFileNameTests =
     ]
 
 [<Tests>]
+let safeNameTests =
+    testList "WorkerId.safeName" [
+        testCase "replaces every colon with an underscore and keeps the rest"
+        <| fun () ->
+            let name = WorkerId.safeName "Basic/App.worker.fs:12:5:1a2b3c4d"
+            Expect.equal name "Basic/App.worker.fs_12_5_1a2b3c4d" "name"
+            Expect.isFalse (name.Contains ':') "no colon"
+    ]
+
+[<Tests>]
 let isSafeFileNameTests =
     testList "WorkerId.isSafeFileName" [
         testCase "accepts letters, digits, dots, underscores and hyphens"

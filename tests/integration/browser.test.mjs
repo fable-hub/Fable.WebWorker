@@ -1,6 +1,7 @@
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import { electronSkipReason, withChromium, withElectron } from "./harness/browser.mjs";
+import { safeName } from "./harness/emitted.mjs";
 import { dev, preview } from "./harness/vite.mjs";
 import {
   buildFromPage,
@@ -52,7 +53,9 @@ describe("web-basic", () => {
     expect(results.clientInWorker).toBe(true);
     expect(results.handlerInWorker).toBe(true);
     expect(results.id).toMatch(/^WebBasic\/App\.worker\.fs:\d+:\d+:[0-9a-f]{8}$/);
-    expect(results.name).toBe(results.id);
+    expect(results.name).toBe(safeName(results.id));
+    expect(results.name).toBe(results.id.replaceAll(":", "_"));
+    expect(results.name).not.toContain(":");
     expect(runtimeErrors(consoleMessages)).toEqual([]);
     expect(pageErrors).toEqual([]);
   };
@@ -180,19 +183,19 @@ describe("web-twodefs", () => {
     expect(first).toMatchObject({ who: "first", value: 11, handlerInWorker: true, clientInWorker: true });
     expect(second).toMatchObject({ who: "second", value: 20, handlerInWorker: true, clientInWorker: true });
     expect(first.id).not.toBe(second.id);
-    expect(first.name).toBe(first.id);
-    expect(second.name).toBe(second.id);
+    expect(first.name).toBe(safeName(first.id));
+    expect(second.name).toBe(safeName(second.id));
     expect(runtimeErrors(page.consoleMessages)).toEqual([]);
   });
 
   test("a worker file that references another worker file answers with its own handler and registers both definitions", () => {
     const { referrer, cross } = page.results;
     expect(referrer).toMatchObject({ who: "referrer", value: 110, handlerInWorker: true, clientInWorker: true });
-    expect(referrer.name).toBe(referrer.id);
+    expect(referrer.name).toBe(safeName(referrer.id));
     // The request targets the first definition and runs in the referrer's worker. Its handler is registered there.
     expect(cross).toMatchObject({ who: "first", value: 11, handlerInWorker: true, clientInWorker: true });
     expect(cross.id).toBe(page.results.first.id);
-    expect(cross.name).toBe(referrer.id);
+    expect(cross.name).toBe(safeName(referrer.id));
     expect(runtimeErrors(page.consoleMessages)).toEqual([]);
   });
 });

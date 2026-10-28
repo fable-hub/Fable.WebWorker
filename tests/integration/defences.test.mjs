@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { withChromium } from "./harness/browser.mjs";
-import { parseId } from "./harness/emitted.mjs";
+import { parseId, safeName } from "./harness/emitted.mjs";
 import { recompile } from "./harness/fable.mjs";
 import {
   installDriver,
@@ -164,7 +164,7 @@ describe("runtime defences in the dev server", () => {
           // The second copy has its own URL, so the dev server really served it.
           expect(requested.some((u) => u.includes("WebWorker.fs.js?copy=2"))).toBe(true);
           expect(r.inWorker).toBe(true);
-          expect(r.results).toEqual(expectedFrom("twice", [1, 2, 3], { inWorker: true, name: r.id }));
+          expect(r.results).toEqual(expectedFrom("twice", [1, 2, 3], { inWorker: true, name: safeName(r.id) }));
           expect(r.mainCalls).toEqual([]);
           expect(r.replies.map((x) => x.kind)).toEqual(["ok", "ok", "ok"]);
           expect(r.replies.map((x) => x.id).sort()).toEqual([0, 1, 2]);
@@ -200,7 +200,7 @@ describe("runtime defences in the dev server", () => {
           const r = await runScenario(page, { load: "unclonable", path: "Def", requests: [1, 2] });
           expect(r.results.map((x) => x.state)).toEqual(["rejected", "resolved"]);
           expect(r.results[0].error?.message).toMatch(/DataCloneError|could not be cloned/);
-          expect(r.results[1].value).toEqual({ label: "unclonable", n: 2, inWorker: true, name: r.id });
+          expect(r.results[1].value).toEqual({ label: "unclonable", n: 2, inWorker: true, name: safeName(r.id) });
           expect(r.inWorker).toBe(true);
           expect(r.mainCalls).toEqual([]);
           expect(r.replies.map((x) => x.kind).sort()).toEqual(["error", "ok"]);
@@ -312,9 +312,9 @@ describe("runtime defences in the dev server", () => {
           expect(a.id).not.toBe(b.id);
           expect(a.inWorker).toBe(true);
           expect(b.inWorker).toBe(true);
-          expect(a.results).toEqual(expectedFrom("a handler of A", [1, 2], { inWorker: true, name: a.id }));
+          expect(a.results).toEqual(expectedFrom("a handler of A", [1, 2], { inWorker: true, name: safeName(a.id) }));
           // The label of B is the ID of A, read inside the worker of B, whose graph holds both modules.
-          expect(b.results).toEqual(expectedFrom(a.id, [1, 2], { inWorker: true, name: b.id }));
+          expect(b.results).toEqual(expectedFrom(a.id, [1, 2], { inWorker: true, name: safeName(b.id) }));
           expect(a.mainCalls).toEqual([]);
           expect(b.mainCalls).toEqual([]);
           expect(runtimeErrors(consoleMessages)).toEqual([]);
@@ -401,7 +401,7 @@ describe("runtime defences in the dev server", () => {
           await openFixturePage(page, served.server.url);
           const before = await runScenario(page, { path: "def", requests: [1] });
           expect(before.inWorker).toBe(true);
-          expect(before.results).toEqual(expectedFrom("before", [1], { inWorker: true, name: before.id }));
+          expect(before.results).toEqual(expectedFrom("before", [1], { inWorker: true, name: safeName(before.id) }));
 
           await page.evaluate(() => {
             /** @type {any} */ (window).__marker = true;
@@ -423,7 +423,7 @@ describe("runtime defences in the dev server", () => {
           await page.evaluate(installDriver);
           const after = await runScenario(page, { path: "def", requests: [1, 2] });
           expect(after.inWorker).toBe(true);
-          expect(after.results).toEqual(expectedFrom("after", [1, 2], { inWorker: true, name: after.id }));
+          expect(after.results).toEqual(expectedFrom("after", [1, 2], { inWorker: true, name: safeName(after.id) }));
           expect(after.mainCalls).toEqual([]);
           expect(runtimeErrors(consoleMessages)).toEqual([]);
           expect(consoleMessages.filter((m) => m.includes("more than once"))).toEqual([]);
@@ -467,7 +467,7 @@ describe("Fast Refresh in the dev server", () => {
           expect(r.result).toEqual({
             text: "point 21,42",
             inWorker: true,
-            name: expect.stringMatching(/^DefFastRefresh\/App\.worker\.fs:\d+:\d+:[0-9a-f]{8}$/),
+            name: expect.stringMatching(/^DefFastRefresh\/App\.worker\.fs_\d+_\d+_[0-9a-f]{8}$/),
           });
           expect(runtimeErrors(consoleMessages)).toEqual([]);
           expect(pageErrors).toEqual([]);

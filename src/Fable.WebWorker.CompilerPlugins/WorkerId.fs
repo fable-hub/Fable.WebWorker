@@ -98,6 +98,11 @@ module WorkerId =
         | Error e, _
         | _, Error e -> Error e
 
+    /// The `name` option of the worker: the ID with every `:` replaced by `_`. Webpack names the
+    /// worker chunk after this option, and `:` is not allowed in a Windows file name. The ID itself
+    /// is not changed, because the runtime routes requests by it.
+    let safeName (id: string) : string = id.Replace(':', '_')
+
     /// The name of the file Fable writes for a source file, which is the last segment of the
     /// URL the worker is started from. This mirrors the output path logic of Fable.Cli (Fable 5.24).
     /// A source file inside a `fable_modules` folder is a NuGet package source, and Fable gives it

@@ -8,6 +8,7 @@ import {
   diagnostics,
   linesWith,
   parseId,
+  safeName,
   targets,
   typecheck,
 } from "./harness/emitted.mjs";
@@ -64,7 +65,7 @@ describe("basic", () => {
 
     test("the constructor object carries workerId, file, moduleUrl and the dev flag", () => {
       const [ctor] = constructors(text);
-      expect(ctor.workerId).toBe(ctor.name);
+      expect(ctor.name).toBe(safeName(ctor.workerId));
       expect(ctor.file).toBe(ctor.url);
       expect(ctor.moduleUrl).toBe("import.meta.url");
       expect(ctor.dev).toBe(target.dev);
@@ -72,7 +73,14 @@ describe("basic", () => {
 
     test("the ID has the project name, the path, the position and a hash", () => {
       const [ctor] = constructors(text);
-      expect(ctor.name).toMatch(/^Basic\/App\.worker\.fs:\d+:\d+:[0-9a-f]{8}$/);
+      expect(ctor.workerId).toMatch(/^Basic\/App\.worker\.fs:\d+:\d+:[0-9a-f]{8}$/);
+    });
+
+    test("the worker name is the ID with every colon replaced by an underscore", () => {
+      const [ctor] = constructors(text);
+      expect(ctor.name).toMatch(/^Basic\/App\.worker\.fs_\d+_\d+_[0-9a-f]{8}$/);
+      expect(ctor.name).toBe(ctor.workerId.replaceAll(":", "_"));
+      expect(ctor.name).not.toContain(":");
     });
   });
 });
@@ -266,7 +274,7 @@ describe("shapes", () => {
       for (const ctor of ctors) {
         expect(ctor.url).toBe(own);
         expect(ctor.file).toBe(own);
-        expect(ctor.workerId).toBe(ctor.name);
+        expect(ctor.name).toBe(safeName(ctor.workerId));
       }
       const lines = ctors.map((c) => parseId(c.workerId).line).sort((a, b) => a - b);
       expect(lines).toEqual(withWorker.map(lineOf).sort((a, b) => a - b));

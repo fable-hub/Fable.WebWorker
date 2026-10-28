@@ -11,9 +11,11 @@ do ()
 /// optional constructor argument receives one that starts the worker from the output
 /// file of the calling module.
 ///
-/// The constructor is an `Emit` with the call-site ID as its only argument. Fable writes that
-/// argument as an escaped string literal, so backslashes in an ID from a Windows path are
-/// safe. Splicing the ID into the macro text would turn `\u` into a syntax error.
+/// The constructor is an `Emit` with two arguments: the call-site ID (`$0`, the `workerId` that the
+/// runtime routes requests by) and the worker `name` (`$1`, the ID with every `:` replaced by `_`).
+/// A bundler such as webpack names the worker chunk after `name`, and `:` is not allowed in a Windows
+/// file name. Fable writes each argument as an escaped string literal, so backslashes in an ID from a
+/// Windows path are safe. Splicing either text into the macro would turn `\u` into a syntax error.
 ///
 /// Only the file name of the output file goes into the worker URL. The URL is relative to
 /// the emitted module, which sits next to the worker file, so a folder part is never needed.
@@ -29,7 +31,7 @@ type WorkerFactoryAttribute() =
         let assign =
             "Object.assign(() => new Worker(new URL(\"./"
             + file
-            + "\", import.meta.url), { type: 'module', name: $0 }), "
+            + "\", import.meta.url), { type: 'module', name: $1 }), "
             + "{ workerId: $0, file: \""
             + file
             + "\", moduleUrl: import.meta.url, dev: "
@@ -111,7 +113,13 @@ type WorkerFactoryAttribute() =
                                         {
                                             Macro = constructorMacro helper.Options.Language file
                                             IsStatement = false
-                                            CallInfo = CallInfo.Create(args = [ Value(StringConstant id, None) ])
+                                            CallInfo =
+                                                CallInfo.Create(
+                                                    args = [
+                                                        Value(StringConstant id, None)
+                                                        Value(StringConstant(WorkerId.safeName id), None)
+                                                    ]
+                                                )
                                         },
                                         ctorType,
                                         None
