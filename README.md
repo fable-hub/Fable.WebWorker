@@ -1,120 +1,144 @@
 # Fable.WebWorker
 
-Fable.WebWorker lets F# code start a web worker without writing the path of the worker file. A Fable compiler plugin adds the `new Worker(new URL(...))` constructor to each worker definition at compile time, and a small runtime answers requests in the worker and falls back to the main thread when it cannot.
+Start a web worker from F# without a string path to the worker file. A Fable compiler plugin adds `new Worker(new URL("<file>", import.meta.url))` to each worker definition, which is the form Vite bundles, and the URL follows renames. A small runtime answers requests in the worker and falls back to the main thread when the worker cannot answer.
 
-A worker file that passes its own path as a string breaks silently when someone renames the file, and Vite only bundles a worker that is written as `new Worker(new URL("<literal>", import.meta.url))`. The plugin writes that literal from the real output path of the worker file, so a rename needs no F# edit.
-
-## Packages
-
-| Package | Contents |
-|---|---|
-| `Fable.WebWorker` | The runtime (F# sources that Fable compiles). It depends on `Fable.WebWorker.CompilerPlugins`. |
-| `Fable.WebWorker.CompilerPlugins` | The Fable compiler plugin, shipped as a DLL without Fable sources. |
-| `Feliz.UseWebWorker` | A React hook for Feliz. It depends on `Fable.WebWorker`. |
+## Quick start
 
 ```sh
-dotnet add package Fable.WebWorker
-dotnet add package Feliz.UseWebWorker
+dotnet add package Fable.WebWorker      # runtime, brings the plugin package along
+dotnet add package Feliz.UseWebWorker   # optional React hook
 ```
 
-`Fable.WebWorker` brings the plugin package along. Add `Fable.WebWorker.CompilerPlugins` on its own only when your project ships a runtime of its own (see [Projects with their own runtime](#projects-with-their-own-runtime)).
+The packages are not on nuget.org yet. `./build.sh pack` writes them to `artifacts/feed` and prints the version. Add them with `--version <version> --source <repository>/artifacts/feed` ([CONTRIBUTING.md](https://github.com/caroott/Fable.WebWorker/blob/main/CONTRIBUTING.md)).
 
-The packages are not on nuget.org yet. Build them into a local feed with `./build.sh pack` and install from that folder:
-
-```sh
-./build.sh pack
-dotnet add package Fable.WebWorker --version <printed version> --source <repository>/artifacts/feed
-```
-
-The last line of the pack output names the version. [CONTRIBUTING.md](CONTRIBUTING.md) describes the feed and the version scheme.
-
-Requirements:
-
-* Fable 5.24.0. Older Fable versions are not supported and the plugin does not load on them. Newer versions are untested.
-* Vite 8. The tests run on Vite 8. Vite 7 is untested. The facts in [Fast Refresh](#fast-refresh) are for Vite 8 with `@vitejs/plugin-react` 6.
-* Fable's JavaScript or TypeScript output.
-
-## Usage
-
-The worker file defines the worker at module level. By convention its name ends in `.worker.fs`, which lets one bundler pattern match every worker entry.
+Requirements: Fable 5.24.0 (older versions do not load the plugin, newer ones are untested) with JavaScript or TypeScript output. The tests run on Vite 8. Vite 7 and other bundlers are untested.
 
 ```fsharp
-// Primes.worker.fs
+// Primes.worker.fs: one worker per module-level define
 module MyApp.Primes
 
 open Fable.Core
 open Fable.WebWorker
 
-let private countPrimesBelow (limit: int) =
-    let composite = Array.zeroCreate<bool> (max limit 2)
-    let mutable count = 0
-
-    for n in 2 .. limit - 1 do
-        if not composite.[n] then
-            count <- count + 1
-
-            if n <= limit / n then
-                for m in n * n .. n .. limit - 1 do
-                    composite.[m] <- true
-
-    count
-
+// countPrimesBelow: any F# function of the request
 let Worker = WebWorker.define (fun (limit: int) -> promise { return countPrimesBelow limit })
 ```
 
-A caller refers to the definition by its module and value name. The file name never appears, so a typo or a rename is a compile error.
-
 ```fsharp
-open Fable.Core
+// any other module
 open Fable.WebWorker
 open MyApp
 
 let client = WebWorker.start Primes.Worker
+client.Dispatch 10000000 |> Promise.iter (printfn "%d primes")
 
-promise {
-    let! count = client.Dispatch 10000000
-    printfn "%d primes" count
-}
-|> Promise.start
+// or in a Feliz component
+let _, dispatch = React.useWebWorker Primes.Worker
 ```
 
-`WebWorker.start` returns a `WorkerClient<'Req, 'Res>` with these members:
+```js
+// vite.config.js
+import { defineConfig } from "vite";
+
+export default defineConfig({ worker: { format: "es" } });
+```
+
+`.jsx` or `.tsx` output also needs the [Fast Refresh exclude](#fast-refresh). The [playground](https://github.com/caroott/Fable.WebWorker/blob/main/playground/README.md) shows the worker, fallback and hook behaviour in a running app.
+
+## Good to know
+
+* Call `define` once per worker at module level. Helpers and loops around the call break this. Name worker files `*.worker.fs`, the pattern the Fast Refresh exclude matches ([rules](#rules-for-worker-definitions)).
+* Requests and results are structured clones: send records, arrays, unions and primitives ([handlers](#handler-assumptions)).
+* When the worker cannot answer, the client runs the request on the main thread and logs why ([fallback](#fallback)). A handler can then run twice, so keep handlers pure.
+* Everything the worker file imports ends up in the worker bundle: keep React and DOM code out.
+* Build production bundles with `NODE_ENV` unset or `production` ([bundler setup](#bundler-setup)).
+
+## API
 
 | Member | Meaning |
 |---|---|
-| `Dispatch: 'Req -> JS.Promise<'Res>` | Sends one request. The promise rejects when the handler throws or rejects, when the request cannot be cloned (`postMessage` throws a `DataCloneError`), and when the result cannot be cloned in the worker (it arrives as an error reply). |
-| `Terminate: unit -> unit` | Stops the worker. Later requests run on the main thread. |
-| `mutable InWorker: bool` | True while requests go to a worker. It turns false after a fallback or a call to `Terminate`. |
+| `WebWorker.define (handle: 'Req -> JS.Promise<'Res>, ?ctor)` | Returns a `WorkerDef` (`Id`, `Ctor`, `Handle`). The plugin supplies `ctor` and the ID. Without the plugin `Ctor` is `None` and `define` logs a warning. The definition then runs on the main thread. |
+| `WebWorker.start def` | Returns a `WorkerClient`. |
+| `client.Dispatch req` | Sends one request and returns a promise of the result ([rejections](#rejections)). |
+| `client.Terminate ()` | Stops the worker. Pending requests stay unsettled, and later ones run on the main thread. |
+| `client.InWorker` | True while requests go to a worker, false after a fallback or `Terminate`. |
+| `WebWorker.isWorkerScope ()` | True inside a dedicated worker. |
+| `WebWorker.warmUp (def, req, ?timeoutMs)` | Starts the worker, sends `req` once and terminates it. For Storybook and vitest-browser loaders, where the first worker script waits behind the transform of every story. Never rejects: it resolves after the first reply, a script error, a throwing constructor or the timeout (60 s), and at once without a constructor or `Worker` global. |
+| `React.useWebWorker def` | Returns `def` and a `dispatch` that keeps its identity while `def` stays the same. Starts the client in an effect keyed on `def` and terminates it on unmount or when `def` changes. Requests before the effect has started the current definition's worker, or after a fallback, run on the main thread. Pass a module-level value: a definition created during render starts a new worker on every render. |
 
-The other functions are `WebWorker.isWorkerScope ()` (true inside a dedicated worker) and `WebWorker.warmUp` (see [Runtime behaviour](#runtime-behaviour)).
+TypeScript cannot import `warmUp` from the package, because the package's output path contains its version. Re-export it from your own F# module: `let warmUp def req = WebWorker.warmUp (def, req)`.
 
-### React hook
+`{ Primes.Worker with Ctor = None }` is a definition that always runs on the main thread.
 
-`Feliz.UseWebWorker` adds `React.useWebWorker` to Feliz:
+## Rules for worker definitions
 
-```fsharp
-open Fable.Core
-open Feliz
-open MyApp
+`define` must run at module level of the worker file. Inside a function, `lazy`, a class, a component or after an `await` it registers its handler too late or not at all: the worker answers "noHandler" and the client falls back.
 
-[<ReactComponent>]
-let PrimeCounter () =
-    let _, dispatch = React.useWebWorker Primes.Worker
-    let count, setCount = React.useState 0
+One call site is one worker:
 
-    Html.button [
-        prop.text $"Primes below one million: {count}"
-        prop.onClick (fun _ -> dispatch 1000000 |> Promise.iter setCount)
-    ]
+* A wrapper called more than once or a loop (`List.map WebWorker.define` included) gives duplicate IDs. `start` logs an error and runs the definition on the main thread.
+* An `inline` helper copies the call into each caller's module. The dev server detects this and falls back with an error. A production build cannot, so try inline helpers in the dev server.
+* A wrapper used once gets the URL of the wrapper's file, which has no handler for the ID, so the client falls back on "noHandler".
+
+The plugin warns when the handler is a parameter or a local value, the usual sign of a wrapper. A worker file that references another worker file pulls that file's code into its bundle, so put shared types into a module without a `define`.
+
+The build fails on an output file name with characters outside `A-Z a-z 0-9 . _ -`, a call without a source range, an argument count that matches neither form of the member, a source file with no `.fsproj` or `.fableproj` above it, and a `[<WorkerFactory>]` member of the [wrong shape](#custom-runtimes). Targets other than JavaScript and TypeScript get a warning and no constructor.
+
+## Runtime behaviour
+
+A request is `{ fableWebWorker: 1, id, target, req }`, where `target` is the definition's ID. A reply has a `kind` of "ok", "error", "noHandler" or "ambiguous" (two handlers for one ID). Both sides ignore messages without the `fableWebWorker` key, so a worker can run its own protocol next to the runtime.
+
+### Fallback
+
+The client runs requests on the main thread when:
+
+* the definition has no constructor, or the page has no `Worker` global,
+* `define` ran twice on the page for one ID (a hot-reload rerun of the same module does not count),
+* the dev server inlined `define` into another module (checked only when `import.meta.env.DEV` is true),
+* the constructor throws,
+* the worker reports a script error, answers "noHandler" or "ambiguous", or replies with another protocol version,
+* a reply cannot be deserialized (`onmessageerror`).
+
+`start` decides the first four. A later fallback terminates the worker, reruns every pending request on the main thread and sends every later request there too. Each case logs a [message](#troubleshooting), except a missing `Worker` and a `Ctor` set to `None` by hand.
+
+### Rejections
+
+`Dispatch` rejects when the handler throws or rejects, and when the request or the result cannot be cloned (`DataCloneError`). A fallback never rejects.
+
+### Handler assumptions
+
+* Execution is at least once: a request that was running in the worker during a fallback runs again on the main thread, and the page ignores the worker's late result.
+* Fable lists, maps, sets and class instances lose their prototype in the worker. The main-thread fallback gets the original object, so the two modes can see different values.
+* Do not change a request before its promise settles. The worker gets a copy. A main-thread rerun gets your object.
+* There is no timeout, because the first worker script can take seconds behind a dev server. A worker the browser kills without an event is not detected.
+
+## Bundler setup
+
+Set `worker.format` to `'es'` or `'iife'`. Both give one self-contained worker file. An Electron app that loads the build from `file://` also needs `base: './'`.
+
+`NODE_ENV=development` or `test` turns `vite build` into a development build. `import.meta.env.DEV` is then true and the runtime reports every definition as inlined.
+
+### Fast Refresh
+
+`@vitejs/plugin-react` wraps modules for Fast Refresh, and a wrapped module fails in a worker with `window is not defined`. plugin-react 6 transforms only `.jsx` and `.tsx`, so `.fs.js` and `.fs.ts` output needs nothing. For `.fs.jsx` and `.fs.tsx`, exclude the worker entries and every project module a worker imports that exports a PascalCase name:
+
+```js
+react({
+  exclude: [
+    /\.worker\.(fs\.)?(jsx|tsx)$/,
+    /Shared\.fs\.(jsx|tsx)$/, // a module that a worker imports
+    /fable_modules[\\/]Fable\.WebWorker/, // optional: the package's runtime is .fs.js and never wrapped
+  ],
+}),
 ```
 
-The hook has the signature `useWebWorker (def: WorkerDef<'Req,'Res>) : WorkerDef<'Req,'Res> * ('Req -> JS.Promise<'Res>)`. It starts the client in an effect keyed on the definition and terminates it when the component unmounts. The returned `dispatch` is stable between renders. A request that arrives before the effect has started the worker for the current definition (also right after the definition changed), or after a fallback, runs on the main thread.
+A runtime compiled from a project reference with `-e .fs.jsx` lands in your output folder as `.fs.jsx` and needs a pattern for that path instead.
 
-Pass a module-level value such as `Primes.Worker`. A definition created during rendering is a new value on every render and would start a new worker each time.
+Editing a module in a worker's import graph reloads the page, because the worker's copy has no hot-update boundary.
 
 ## What the plugin emits
 
-The attribute `[<WorkerFactory>]` sits on `WebWorker.define`. When a call leaves out the optional constructor argument, the plugin appends one. For JavaScript output compiled without `-o`, the expression is (formatted here over several lines):
+For a `define` call without a constructor (JavaScript, no `-o`):
 
 ```js
 Object.assign(
@@ -123,234 +147,42 @@ Object.assign(
 )
 ```
 
-TypeScript output differs in two places. The dev flag reads `(import.meta as any).env?.DEV`, because `import.meta.env` is not on TypeScript's `ImportMeta` type without Vite's client types. The whole expression is wrapped as `(Object.assign(...) as any)`, because under `strictNullChecks` its intersection type does not fit the optional constructor parameter. The `new Worker(new URL(...))` part is the same text in both languages. The example below is for output compiled with `-o` and `--lang typescript`, so the file name ends in `.ts`.
+TypeScript output reads `(import.meta as any).env?.DEV` and wraps the expression in `(... as any)`, so it type-checks without Vite's client types and under `strictNullChecks`.
 
-```ts
-(Object.assign(
-  () => new Worker(new URL("./Primes.worker.ts", import.meta.url), { type: 'module', name: "<id>" }),
-  { workerId: "<id>", file: "Primes.worker.ts", moduleUrl: import.meta.url, dev: (import.meta as any).env?.DEV }
-) as any)
-```
+The URL is the output file name. Without `-o` Fable writes `.fs.js` (`.fs.ts`), and with `-o` it writes `.js` (`.ts`). `-e` replaces either. Worker files from NuGet packages always get `.fs.js` (`.fs.ts`).
 
-The URL is the file name of the output file and never contains a folder. The URL is relative to the module that contains it, and that module sits next to the worker file. The extension follows Fable's output settings. Without `-o` Fable writes `.fs.js` (`.fs.ts` for TypeScript), as in the JavaScript example. With `-o` it writes `.js` (`.ts`), as in the TypeScript example, and `-e` replaces the extension in both cases. A worker file that comes from a NuGet package always gets `.fs.js` (or `.fs.ts` for TypeScript), because Fable writes package sources with the default extension whatever `-e` and `-o` say.
+The ID is `<project>/<path>:<line>:<column>:<hash>`. Project and path come from the nearest `.fsproj` or `.fableproj` above the source file, and the hash is the first 8 hex digits of the file's SHA-256 with line endings normalized to LF. Every edit changes all IDs in the file, so a page that holds an old constructor after a hot reload gets "noHandler" and cannot reach a `define` that moved to the old position.
 
-The worker ID has this form:
+## Custom runtimes
 
-```
-<project name>/<path in the project>:<line>:<column>:<hash>
-```
+`[<WorkerFactory>]` from `Fable.WebWorker.CompilerPlugins` works on any static member whose last parameter is the only optional one and has the type `unit -> 'T`. The plugin appends the constructor there, and the member reads `ctor?workerId`, `ctor?file`, `ctor?moduleUrl` and `ctor?dev`. Install `Fable.WebWorker.CompilerPlugins` on its own for this.
 
-The project name is the name of the nearest project file above the source file (`.fsproj` or `.fableproj`, without the extension). The path is relative to the folder of that project file and uses `/` as separator. This also works for referenced projects and for NuGet packages, where Fable renames the project file to `.fableproj`. The hash is the first eight hex digits of the SHA-256 of the source file, with line endings normalized to LF.
-
-The hash exists because every edit of the file then changes all IDs in it. A page that still holds an old constructor after a hot reload cannot match a different `define` that moved to the old line and column. That page gets a "no handler" reply and falls back to the main thread until it reloads.
-
-The ID goes into the page code and the worker code from the same emitted expression. The worker receives it as its `name`.
-
-## Rules for worker definitions
-
-Call `WebWorker.define` at module level of the worker file. A call inside a function, a `lazy` value, a class, a component or after an `await` registers its handler too late or not at all, and the plugin cannot see this. The runtime catches the result: the worker answers "no handler" and the client falls back.
-
-One call site is one worker. These shapes are not supported:
-
-* A wrapper function around `define` that is called more than once.
-* A loop or `List.map WebWorker.define` over several handlers.
-* An `inline` helper that contains the call.
-
-What happens depends on the shape. A call site that runs more than once produces duplicate IDs on the page. `define` marks the ID, and `WebWorker.start` logs a console error and runs that definition on the main thread. An `inline` helper copies the call into the module of each caller. The dev server catches this (the emitted `file` differs from the module that runs the code) and runs the definition on the main thread with a console error. A production build cannot compare the names, so test inline helpers in the dev server. A wrapper that is used once receives the URL of the file that contains the wrapper. That file starts a worker without a handler for this ID, and the client ends in "no handler" and falls back.
-
-At compile time the plugin warns when the handler argument is a parameter or a local value, which is the usual sign of a wrapper.
-
-A worker bundle contains everything the worker file imports. Keep React and DOM code out of that graph. A worker file that references another worker file pulls the other file's code into its bundle, so put shared types into a module without a `define`.
-
-The plugin rejects these inputs with a build error:
-
-* An output file name with characters outside `A-Z a-z 0-9 . _ -`. A `#` would start a URL fragment, and quotes, spaces and `%` need escaping.
-* A call without a source range.
-* A `[<WorkerFactory>]` member of the wrong shape.
-
-Non-JS targets (Python, Rust, Dart, Beam, PHP) get a warning, and the plugin leaves the call alone.
-
-### Projects with their own runtime
-
-The attribute `WorkerFactory` lives in `Fable.WebWorker.CompilerPlugins` and is public. A project that wants a different runtime can put it on its own member. The member must be static and must have exactly one optional parameter. That parameter must come last and must have the type `unit -> 'T`:
-
-```fsharp
-open Fable.Core
-open Fable.WebWorker.CompilerPlugins
-
-type MyWorkers =
-    [<WorkerFactory>]
-    static member define(handle: 'Req -> JS.Promise<'Res>, ?ctor: unit -> MyInstance) : MyDef<'Req, 'Res> =
-        // read ctor?workerId, ctor?file, ctor?moduleUrl and ctor?dev if needed
-        failwith "build the definition here"
-```
-
-The plugin counts the arguments of each call against the member's parameters. A second optional parameter would break that count, so a module function, an instance member, a member without an optional parameter, one with two of them, and one whose last parameter has another type all fail the build.
-
-### Explicit constructors and main-thread definitions
-
-A call that passes a constructor is left alone, and the definition takes its ID from a `workerId` property of the constructor function. A plain function has none. The definition then has an empty ID, the worker registers no handler for it, and requests end in "no handler" and run on the main thread. Passing `?ctor = None` is the same as leaving the argument out, so the plugin still adds a constructor.
-
-To get a definition that always runs on the main thread, change the result:
-
-```fsharp
-let MainThread = { Primes.Worker with Ctor = None }
-```
-
-## Runtime behaviour
-
-Requests and replies are tagged messages. A request is `{ fableWebWorker: 1, id, target, req }`, where `target` is the definition's ID, and a reply carries `kind` `"ok"`, `"error"`, `"noHandler"` or `"ambiguous"`. The worker answers each request with the handler registered under its `target`, so a client only receives answers from its own definition. Messages without the `fableWebWorker` key are ignored on both sides, so a worker can run its own message protocol next to the runtime.
-
-The client falls back to the main thread in these cases:
-
-* The definition has no constructor. `define` logs a console warning when it runs without the plugin.
-* The page has no `Worker` global.
-* `define` ran more than once on the page for one worker ID, for example in a loop, in `List.map WebWorker.define` or through a function value used twice (the duplicate-ID check). A hot-reload rerun of the same module does not count.
-* The dev server inlined `define` into another module (the inlining check, which runs only when `import.meta.env.DEV` is true).
-* The constructor throws.
-* The worker reports a script error.
-* The worker answers "no handler" or "ambiguous".
-* A reply carries a protocol version the page does not speak.
-* A reply cannot be deserialized (the worker's `onmessageerror` event).
-
-The first four cases are decided in `WebWorker.start`, before any worker exists, so every request of that client runs on the main thread. A missing `Worker` global logs nothing. The other cases log a console message that names the likely cause. A fallback after the start terminates the worker, then runs the request that triggered it, all other pending requests and every later request on the main thread.
-
-`Dispatch` rejects its promise when the handler throws or rejects. It also rejects when `postMessage` throws a `DataCloneError` for the request, and when the worker cannot clone the result. A fallback does not reject a promise, and neither does a worker that fails to start.
-
-Notes on what a handler may assume:
-
-* Execution is at least once. A request that was already running in the worker when a fallback began runs again on the main thread, and the worker's late result is ignored. Handlers should be pure.
-* Requests and results cross the boundary by structured clone, so use plain data: records, arrays, primitives and unions. Fable lists, maps, sets and class instances lose their prototype in worker mode. The main-thread fallback passes the original object, so the same code can see different values in the two modes.
-* Do not change a request until its promise settles. The worker gets a copy at dispatch time, and a replay on the main thread uses your object.
-* `Terminate` leaves pending requests unsettled. Components that unmount would otherwise log rejected promises.
-* An explicit constructor must start a fresh worker that runs this runtime. A script without the runtime sends neither a reply nor an error, and its requests wait.
-* There is no timeout. The first worker script can take several seconds behind a dev server, and a timeout would trigger a fallback on a healthy worker. A worker that the browser kills without an event is not detected.
-
-### Warm-up
-
-`WebWorker.warmUp (def: WorkerDef<'Req, 'Res>, req: 'Req, ?timeoutMs: int) : JS.Promise<unit>` starts the definition's worker once, sends it one request and terminates it. It is meant for Storybook and vitest-browser loaders, where the first worker script waits behind the transform of every story. The handler runs once with `req`. The promise never rejects. It resolves after the first reply, after a script error, when the constructor throws, and after the timeout (60000 ms by default). It resolves at once when the definition has no constructor or the page has no `Worker`. A "no handler" or "ambiguous" reply is logged with the worker ID.
-
-TypeScript callers cannot import `warmUp` from the package, because the output path of the package carries its version. Re-export it from an F# module of your own and import that module:
-
-```fsharp
-module MyApp.Warm
-
-open Fable.WebWorker
-
-let warmUp (def: WorkerDef<'Req, 'Res>) (req: 'Req) = WebWorker.warmUp (def, req)
-```
-
-## Vite setup
-
-Set the worker format explicitly. Both `'es'` and `'iife'` produce one self-contained worker file for this plugin's output.
-
-```js
-// vite.config.js
-import { defineConfig } from "vite";
-
-export default defineConfig({
-  worker: { format: "es" },
-});
-```
-
-An Electron app that loads the production build from `file://` also needs `base: './'`.
-
-Build the production bundle with `NODE_ENV` unset or set to `production`. A build with `NODE_ENV=development` or `NODE_ENV=test` is a Vite development build, so `import.meta.env.DEV` is true in it. The runtime then reports every definition as inlined and runs it on the main thread.
-
-### Fast Refresh
-
-The facts in this section are for Vite 8 with `@vitejs/plugin-react` 6. Vite 7 with plugin-react 5 is untested here.
-
-`@vitejs/plugin-react` wraps modules for Fast Refresh. A wrapped module in a worker's import graph fails inside the worker with `Uncaught ReferenceError: window is not defined`, and the client falls back to the main thread with a console error.
-
-With Vite 8 and `@vitejs/plugin-react` 6, only output with the extension `.jsx` or `.tsx` receives the transform. A project that emits `.fs.js` or `.fs.ts` needs no exclude. A project that emits `.fs.jsx` or `.fs.tsx` must exclude two kinds of module:
-
-* The worker entries, which the pattern `/\.worker\.(fs\.)?(jsx|tsx)$/` covers.
-* Every project module that a worker imports and that exports a PascalCase name (types, records, components).
-
-```js
-// vite.config.js
-import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
-
-export default defineConfig({
-  plugins: [
-    react({
-      exclude: [
-        /\.worker\.(fs\.)?(jsx|tsx)$/,
-        /Shared\.fs\.(jsx|tsx)$/, // a module that a worker imports
-        /fable_modules[\\/]Fable\.WebWorker/, // optional
-      ],
-    }),
-  ],
-  worker: { format: "es" },
-});
-```
-
-A module whose exports are all lowercase is not wrapped. The runtime package pattern is optional, because the runtime is emitted as `.js` or `.ts` and never wrapped today. It guards against toolchains that wrap more files.
-
-Editing a module in a worker's import graph makes Vite reload the page. This holds with the exclude in place, because the worker's copy of the module has no hot-update boundary.
-
-### Other bundlers
-
-webpack 5 supports the same `new Worker(new URL(...))` form, but the plugin's output is untested there. Other bundlers are untested.
+A call that passes its own constructor is left alone and takes the ID from the constructor's `workerId` property. A plain function has none, so its requests end in "noHandler" on the main thread. `?ctor = None` counts as no argument. A custom constructor must start a fresh worker that runs this runtime, or its requests never settle.
 
 ## Troubleshooting
 
-The messages below start with `Fable.WebWorker:` in the console.
+Runtime and build messages start with `Fable.WebWorker:`.
 
-| Message | Meaning |
+| Message | Cause |
 |---|---|
-| the compiler plugin did not run, so the worker runs on the main thread | The definition has no constructor. Fable skipped the plugin (it prints "Skipping Fable plugins" in environments that cannot load them). |
-| the worker ... has no handler registered for this definition | The worker started but holds no handler for this ID. Common causes: `define` is not at module level, `define` sits in a wrapper or `inline` helper from another file, or the worker file changed after the page loaded (reload the page). |
-| the worker ... has one call site that ran WebWorker.define more than once | Duplicate IDs. Look for a wrapper, a loop, `List.map WebWorker.define` or an `inline` helper that is used twice. |
-| WebWorker.define for the worker ... was inlined into another module by an inline helper | The dev server found an `inline` helper around `define`. Call `define` directly. A production bundle built with `NODE_ENV=development` or `NODE_ENV=test` reports every definition this way (see [Vite setup](#vite-setup)). |
-| worker script error | The worker file failed to load or threw while loading. The message that follows has the reason. A Fast Refresh wrapper gives `window is not defined`. |
-| the worker constructor threw | `new Worker` failed, for example because of a content security policy. |
-| protocol version mismatch | The page and the worker use different copies of the runtime with different protocol versions. |
+| the compiler plugin did not run | Fable skipped the plugin (it prints "Skipping Fable plugins"). |
+| ... has no handler registered for this definition | `define` breaks a [rule](#rules-for-worker-definitions), or the worker file changed after the page loaded. |
+| ... ran WebWorker.define more than once | Duplicate IDs, see [rules](#rules-for-worker-definitions). |
+| ... was inlined into another module by an inline helper | An `inline` helper around `define`, or a [development build](#bundler-setup). |
+| worker script error | The worker file failed to load. The text after it names the reason (`window is not defined`: [Fast Refresh](#fast-refresh)). |
+| the worker constructor threw | `new Worker` failed, for example under a content security policy. |
+| protocol version mismatch | Page and worker run different runtime copies. |
+| another copy of the runtime with protocol version | A second runtime copy is loaded in the realm. It keeps its own state and installs no worker listener, so its definitions run on the main thread. |
 | a worker reply could not be deserialized | The reply failed to decode on the page. |
-| another copy of the runtime with protocol version | An earlier copy of the runtime with another protocol version is loaded in the same realm. This copy keeps its own state and installs no worker listener, so its definitions run on the main thread. |
-| a request without an id was ignored | The worker received a message with the `fableWebWorker` key and no `id`. Another script on the page posted it. |
-| warm-up of the worker ... got the reply | `WebWorker.warmUp` received a "noHandler" or "ambiguous" reply. The two rows about a missing handler and a repeated `define` list the causes. |
+| a request without an id was ignored | Another script posted a message with the `fableWebWorker` key. |
+| warm-up of the worker ... got the reply | `warmUp` got "noHandler" or "ambiguous": same causes as the "no handler" and "more than once" rows. |
 
-Build-time messages come from the plugin. They start with `Fable.WebWorker:` and name the member, the file name or the argument count that caused them.
-
-Fable's incremental cache hides plugin errors. A run after a failed one can skip an unchanged file and pass, because Fable does not report a plugin error for a file again. Use `--noCache` in CI, or run `dotnet fable clean` after a failed build.
-
-`fable watch` keeps the plugin it loaded at startup. After a change to the plugin source, restart watch. [CONTRIBUTING.md](CONTRIBUTING.md) has the details.
-
-A Fable run that deletes and rewrites `fable_modules` while the Vite dev server runs, for example a run with `--noCache`, can leave the server unable to resolve the runtime (`Failed to resolve import "./fable_modules/Fable.WebWorker..."`). Restart the dev server.
-
-Fable leaves the old output file in place when you rename a worker file. Delete the stale `.fs.js` (or `.jsx`, `.ts`, `.tsx`) file by hand or clean the output folder.
+Fable's cache does not report a plugin error for an unchanged file again: use `--noCache` in CI or `dotnet fable clean` after a failed build. A Fable run that rewrites `fable_modules` under a running Vite dev server can end in `Failed to resolve import "./fable_modules/Fable.WebWorker..."`: restart Vite. A renamed worker file leaves its old output file behind.
 
 ## Migration from a string path
 
-A worker module that builds its own URL from a string looks like this:
-
-```fsharp
-// PrimesWorker.fs
-let Worker = makeWorker ("./PrimesWorker" + extension) (fun (limit: int) -> promise { return countPrimesBelow limit })
-```
-
-The replacement drops the path and the extension:
-
-```fsharp
-// Primes.worker.fs
-let Worker = WebWorker.define (fun (limit: int) -> promise { return countPrimesBelow limit })
-```
-
-Steps:
-
-1. Rename the file to `*.worker.fs` and update its `Compile Include`.
-2. Replace the creation call with `WebWorker.define`. The handler returns a `JS.Promise`.
-3. Code that started workers from the old value now calls `WebWorker.start Primes.Worker` and `Dispatch`.
-4. Update the Fast Refresh exclude as described above.
-5. Delete the old output file of the renamed worker.
+Replace `makeWorker ("./PrimesWorker" + extension) handler` with `WebWorker.define handler`, rename the file to `*.worker.fs` (and its `Compile Include`), make the handler return `JS.Promise`, start it with `WebWorker.start`, update the Fast Refresh exclude and delete the old output file.
 
 ## Development
 
-Build, test and pack instructions are in [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+[CONTRIBUTING.md](https://github.com/caroott/Fable.WebWorker/blob/main/CONTRIBUTING.md) covers building, testing and packing. MIT license, see [LICENSE](https://github.com/caroott/Fable.WebWorker/blob/main/LICENSE).
