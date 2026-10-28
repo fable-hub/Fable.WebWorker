@@ -19,10 +19,10 @@ The F# sources are in `src`, with `Playground.Feliz.fsproj`. The worker files ar
 
 ## Panels
 
-* Panel A counts with clients that start with the page and resets the longest frame gap at each count. A worker count keeps the gap near one frame (17 ms at 60 Hz). A main thread count freezes the page for the whole count, about 2 s with the default limit.
-* Panel B starts fresh clients on each click and sends the four requests after every client has answered one small request, so the times leave out the worker start.
-* Panel C sends the number cases to one `Strict.worker.fs` client that lives as long as the page. The function value case uses a fresh `Echo.worker.fs` client.
-* Panel D starts a fresh client for each case.
+* Panel A counts through two `React.useWebWorker` hooks, one with `Primes.Worker` and one with `{ Primes.Worker with Ctor = None }`, which runs on the main thread. The worker starts when the panel mounts. The first reply button starts a fresh client with `WebWorker.start` on each click, so its time includes the worker start. Each count resets the longest frame gap. A worker count keeps the gap near one frame (17 ms at 60 Hz). A main thread count freezes the page for the whole count, about 2 s with the default limit.
+* Panel B starts fresh clients on each click and sends the four requests after every client has answered one small request, so the times leave out the worker start. A hook cannot start a variable number of clients, so the panel uses `WebWorker.start`.
+* Panel C sends the number cases to one `Strict.worker.fs` client that lives as long as the page. The function value case uses a fresh `Echo.worker.fs` client. Both read `InWorker`, which the hook does not expose because it returns only the definition and a dispatch function.
+* Panel D starts a fresh client for each case with `WebWorker.start`, because every case reads `InWorker` and two of them call `Terminate`.
 * Panel E switches between `Toggle.Double` and `Toggle.Square`, two definitions in one file and so two workers.
 
 ## Things to try

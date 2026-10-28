@@ -78,9 +78,8 @@ Ticker.start ()
 let mainThreadPrimes = { Primes.Worker with Ctor = None }
 let mainThreadEcho = { Echo.Worker with Ctor = None }
 
-// The count buttons in A and the number buttons in C reuse these clients. The other cases start fresh clients, and panel E lets the hook own its client.
-let primesClient = WebWorker.start Primes.Worker
-let mainPrimesClient = WebWorker.start mainThreadPrimes
+// The count buttons in A and panel E use React.useWebWorker. strictClient (the number buttons in C) and the other cases use
+// WebWorker.start, because they read InWorker, call Terminate or start a variable number of clients.
 let strictClient = WebWorker.start Strict.Worker
 
 // ---- Layout helpers ----
@@ -199,13 +198,13 @@ let FrameTicker () =
         prop.text $"{fps} frames per second, longest frame gap since the last count: {showMs gap}"
     ]
 
-let countPrimes (label: string) (client: WorkerClient<int, {| count: int; inWorker: bool |}>) (limit: int) = promise {
+let countPrimes (label: string) (dispatch: int -> JS.Promise<{| count: int; inWorker: bool |}>) (limit: int) = promise {
     // Two frames let the browser paint the status before a main thread run blocks the page.
     do! nextFrame ()
     do! nextFrame ()
     Ticker.resetGap ()
     let started = now ()
-    let! reply = client.Dispatch limit
+    let! reply = dispatch limit
     let elapsed = now () - started
     // The ticker records a frozen page on the first frame after the run.
     do! nextFrame ()
@@ -231,6 +230,8 @@ let firstReply () = promise {
 [<ReactComponent>]
 let ResponsivenessPanel () =
     let run = useLimitRun ()
+    let _, dispatchWorker = React.useWebWorker Primes.Worker
+    let _, dispatchMainThread = React.useWebWorker mainThreadPrimes
 
     panel
         "A. Responsiveness"
@@ -244,11 +245,11 @@ let ResponsivenessPanel () =
                     actionButton
                         "Count in the worker"
                         run.Busy
-                        (fun () -> run.ExecWithLimit "Worker" (countPrimes "Worker" primesClient))
+                        (fun () -> run.ExecWithLimit "Worker" (countPrimes "Worker" dispatchWorker))
                     actionButton
                         "Count on the main thread"
                         run.Busy
-                        (fun () -> run.ExecWithLimit "Main thread" (countPrimes "Main thread" mainPrimesClient))
+                        (fun () -> run.ExecWithLimit "Main thread" (countPrimes "Main thread" dispatchMainThread))
                     actionButton
                         "Time the first reply of a fresh client"
                         run.Busy
