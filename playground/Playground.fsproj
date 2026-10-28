@@ -5,10 +5,19 @@
 
     <ItemGroup>
         <Compile Include="Primes.worker.fs" />
+        <Compile Include="Strict.worker.fs" />
+        <Compile Include="Toggle.worker.fs" />
+        <Compile Include="Echo.worker.fs" />
+        <Compile Include="Broken.worker.fs" />
         <Compile Include="Main.fs" />
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\src\Fable.WebWorker\Fable.WebWorker.fsproj" />
+        <ProjectReference Include="..\src\Feliz.UseWebWorker\Feliz.UseWebWorker.fsproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Feliz" />
     </ItemGroup>
 </Project>

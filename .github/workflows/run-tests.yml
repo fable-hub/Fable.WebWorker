@@ -39,10 +39,13 @@ jobs:
         if: runner.os == 'Windows'
         shell: cmd
         run: build.cmd test
-      - name: Compile the playground
+      - name: Compile and bundle the playground
         if: runner.os == 'Linux'
         working-directory: playground
-        run: dotnet fable . -o output --exclude Fable.WebWorker.CompilerPlugins --noCache
+        run: |
+          npm ci
+          dotnet fable . -o output -e .fs.jsx --exclude Fable.WebWorker.CompilerPlugins --noCache
+          npx vite build
       - name: Pack
         if: runner.os == 'Linux'
         run: ./build.sh pack --version 0.1.0-ci.${{ github.run_number }} --output artifacts/ci

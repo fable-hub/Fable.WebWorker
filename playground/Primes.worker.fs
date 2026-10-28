@@ -17,5 +17,11 @@ let private countPrimesBelow (limit: int) =
 
     count
 
+// The reply also holds the scope the handler ran in, so the page can show where the handler ran.
 let Worker =
-    WebWorker.define (fun (limit: int) -> promise { return countPrimesBelow limit })
+    WebWorker.define (fun (limit: int) -> promise {
+        return {|
+            count = countPrimesBelow limit
+            inWorker = WebWorker.isWorkerScope ()
+        |}
+    })

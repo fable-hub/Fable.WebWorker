@@ -204,19 +204,19 @@ module Pack =
 
 module Format =
 
-    let private targets = [
+    // Fable writes package sources into playground/output, so only the top level of playground is listed.
+    let private targets () = [
         "src"
         "tests"
         "build"
-        "playground/Main.fs"
-        "playground/Primes.worker.fs"
+        yield! Directory.GetFiles("playground", "*.fs") |> Array.sort
     ]
 
     let format () =
-        run "." "dotnet" ("fantomas" :: targets)
+        run "." "dotnet" ("fantomas" :: targets ())
 
     let check () =
-        run "." "dotnet" ("fantomas" :: "--check" :: targets)
+        run "." "dotnet" ("fantomas" :: "--check" :: targets ())
 
 [<EntryPoint>]
 let main argv =
