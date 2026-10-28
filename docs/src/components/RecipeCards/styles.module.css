@@ -33,8 +33,12 @@
 
 .number {
   grid-row: 1;
-  color: var(--ifm-color-primary);
+  color: var(--ifm-color-primary-darker);
   font-weight: var(--ifm-font-weight-bold);
+}
+
+:global([data-theme='dark']) .number {
+  color: var(--ifm-color-primary);
 }
 
 .title {

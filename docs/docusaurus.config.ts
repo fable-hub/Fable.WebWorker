@@ -5,7 +5,7 @@ import type * as Preset from '@docusaurus/preset-classic';
 const config: Config = {
   title: 'Fable.WebWorker',
   tagline: 'Web workers for Fable without string paths',
-  favicon: 'img/favicon.svg',
+  favicon: 'img/favicon.ico',
   url: 'https://caroott.github.io',
   baseUrl: '/Fable.WebWorker/',
   organizationName: 'caroott',
@@ -42,6 +42,7 @@ const config: Config = {
   themeConfig: {
     navbar: {
       title: 'Fable.WebWorker',
+      logo: {alt: 'fable-hub logo', src: 'img/fable-hub-logo.svg', href: '/'},
       items: [
         {type: 'doc', docId: 'getting-started', label: 'Getting started', position: 'left'},
         {type: 'docSidebar', sidebarId: 'recipes', label: 'Recipes', position: 'left'},

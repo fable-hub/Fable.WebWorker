@@ -16,9 +16,11 @@ import RecipeCards from '@site/src/components/RecipeCards';
 Start a web worker from F# without a string path to the worker file. A compiler plugin gives each worker definition a URL that bundlers such as Vite follow, and a small runtime answers requests in the worker and falls back to the main thread when the worker cannot answer.
 
 ```sh
-dotnet add package Fable.WebWorker          # runtime and plugin
-dotnet add package Feliz.UseWebWorker       # optional React hook
-dotnet add package Fable.Ripple.WebWorker   # optional Fable.Ripple signals
+# runtime and compiler plugin
+dotnet add package Fable.WebWorker
+# optional: React hook, Fable.Ripple signals
+dotnet add package Feliz.UseWebWorker
+dotnet add package Fable.Ripple.WebWorker
 ```
 
 </div>
