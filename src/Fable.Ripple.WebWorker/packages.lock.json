@@ -1,0 +1,62 @@
+{
+  "version": 2,
+  "dependencies": {
+    ".NETStandard,Version=v2.1": {
+      "Fable.Ripple": {
+        "type": "Direct",
+        "requested": "[1.0.0-beta.8, )",
+        "resolved": "1.0.0-beta.8",
+        "contentHash": "eaBfJHDifMxBqO/HeW2lBOfoj7VzffsgW6QXBcMFvmKSTQVz7kcHn0x64lw5P/i5UFAPDwp1/fqSnlMB6Kkzxw==",
+        "dependencies": {
+          "FSharp.Core": "10.1.301",
+          "Fable.Core": "5.2.0"
+        }
+      },
+      "FSharp.Core": {
+        "type": "Direct",
+        "requested": "[10.1.301, )",
+        "resolved": "10.1.301",
+        "contentHash": "excLf2zM/qUB3WhRUfI0xvOOaPwcRAEdYT/BXe9eiTKySnWVuIKMQTf5+6ETy5nsb1dpLp1s2j2yAM/XcRgFMg=="
+      },
+      "fable.webworker": {
+        "type": "Project",
+        "dependencies": {
+          "Fable.Core": "[5.2.0, )",
+          "Fable.Promise": "[3.3.0, )",
+          "Fable.WebWorker.CompilerPlugins": "[0.1.0-dev, )"
+        }
+      },
+      "fable.webworker.compilerplugins": {
+        "type": "Project",
+        "dependencies": {
+          "Fable.AST": "[5.1.0, )"
+        }
+      },
+      "Fable.AST": {
+        "type": "CentralTransitive",
+        "requested": "[5.1.0, )",
+        "resolved": "5.1.0",
+        "contentHash": "Jlo8SPTvbQi0LD/PI14rkyktIZW2lnPS4ZGo459LPq7wQ4GOHWE84z2PcVWcL0eHdxnIkb26PX6rQ731IveqVA=="
+      },
+      "Fable.Core": {
+        "type": "CentralTransitive",
+        "requested": "[5.2.0, )",
+        "resolved": "5.2.0",
+        "contentHash": "3+HVoyYMjPGeKJEhMzRti0coDS6AkLVOWXmGwSvqokeTuwdZLyiKMoNgQrE6ZeJ0cSy9qHBB4VBpw5RAfb6zmQ==",
+        "dependencies": {
+          "FSharp.Core": "4.7.2"
+        }
+      },
+      "Fable.Promise": {
+        "type": "CentralTransitive",
+        "requested": "[3.3.0, )",
+        "resolved": "3.3.0",
+        "contentHash": "Q8vEe+7uB3mnjcTQKf7Ve1eGo+SXMrhUU07pzM5eMWdK+KOz5J1jG990K1cFmGHu1glzZxTXhsJvopPDSQ0SxQ==",
+        "dependencies": {
+          "FSharp.Core": "4.7.2",
+          "Fable.Core": "5.2.0"
+        }
+      }
+    }
+  }
+}

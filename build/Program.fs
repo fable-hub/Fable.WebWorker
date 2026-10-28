@@ -22,7 +22,7 @@ let Usage =
 
 Commands:
   test                          Run dotnet test and npm test for every test project under tests/
-  pack [options]                Pack the three packages into a local feed
+  pack [options]                Pack all packages into a local feed
   format                        Format src, tests, build and the playground sources with fantomas
   format-check                  Check formatting with fantomas without changing files
 

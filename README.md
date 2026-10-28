@@ -5,8 +5,9 @@ Start a web worker from F# without a string path to the worker file. A Fable com
 ## Quick start
 
 ```sh
-dotnet add package Fable.WebWorker      # runtime, brings the plugin package along
-dotnet add package Feliz.UseWebWorker   # optional React hook
+dotnet add package Fable.WebWorker          # runtime, brings the plugin package along
+dotnet add package Feliz.UseWebWorker       # optional React hook
+dotnet add package Fable.Ripple.WebWorker   # optional Fable.Ripple signals
 ```
 
 The packages are not on nuget.org yet. `./build.sh pack` writes them to `artifacts/feed` and prints the version. Add them with `--version <version> --source <repository>/artifacts/feed` ([CONTRIBUTING.md](https://github.com/caroott/Fable.WebWorker/blob/main/CONTRIBUTING.md)).
@@ -32,8 +33,11 @@ open MyApp
 let client = WebWorker.start Primes.Worker
 client.Dispatch 10000000 |> Promise.iter (printfn "%d primes")
 
-// or in a Feliz component
+// or in a Feliz component (open Feliz)
 let _, dispatch = React.useWebWorker Primes.Worker
+
+// or in a Fable.Ripple component (open Fable.Ripple.WebWorker), where limit is a Signal<int>
+let primes = limit |> Signal.WebWorker.map Primes.Worker
 ```
 
 ```js
@@ -50,7 +54,7 @@ export default defineConfig({ worker: { format: "es" } });
 * Call `define` once per worker at module level. Helpers and loops around the call break this. Name worker files `*.worker.fs`, the pattern the Fast Refresh exclude matches ([rules](#rules-for-worker-definitions)).
 * Requests and results are structured clones: send records, arrays, unions and primitives ([handlers](#handler-assumptions)).
 * When the worker cannot answer, the client runs the request on the main thread and logs why ([fallback](#fallback)). A handler can then run twice, so keep handlers pure.
-* Everything the worker file imports ends up in the worker bundle: keep React and DOM code out.
+* Everything the worker file imports ends up in the worker bundle: keep React, Fable.Ripple and DOM code out.
 * Build production bundles with `NODE_ENV` unset or `production` ([bundler setup](#bundler-setup)).
 
 ## API
@@ -65,6 +69,10 @@ export default defineConfig({ worker: { format: "es" } });
 | `WebWorker.isWorkerScope ()` | True inside a dedicated worker. |
 | `WebWorker.warmUp (def, req, ?timeoutMs)` | Starts the worker, sends `req` once and terminates it. For Storybook and vitest-browser loaders, where the first worker script waits behind the transform of every story. Never rejects: it resolves after the first reply, a script error, a throwing constructor or the timeout (60 s), and at once without a constructor or `Worker` global. |
 | `React.useWebWorker def` | Returns `def` and a `dispatch` that keeps its identity while `def` stays the same. Starts the client in an effect keyed on `def` and terminates it on unmount or when `def` changes. Requests before the effect has started the current definition's worker, or after a fallback, run on the main thread. Pass a module-level value: a definition created during render starts a new worker on every render. |
+| `Signal.WebWorker.start def` | `WebWorker.start` that terminates the worker when the current Fable.Ripple scope is disposed. Outside a scope, call `Terminate` yourself. |
+| `Signal.WebWorker.map def request` | Sends the current value of `request`, and the new value after each change, and returns a `Signal<WorkerResult<'Res>>`: `Loading` (no result since the start or the last failure), `Reloading of 'Res` (the last loaded result while a newer request runs), `Loaded of 'Res` or `Failed of string` (the error message). Results of overtaken requests are dropped. The worker and the subscription stop when the current scope is disposed. Outside a scope nothing stops them. |
+
+`Signal.WebWorker` merges into Fable.Ripple's `Signal` module: with both namespaces open, `Signal.map` and `Signal.WebWorker.map` resolve.
 
 TypeScript cannot import `warmUp` from the package, because the package's output path contains its version. Re-export it from your own F# module: `let warmUp def req = WebWorker.warmUp (def, req)`.
 

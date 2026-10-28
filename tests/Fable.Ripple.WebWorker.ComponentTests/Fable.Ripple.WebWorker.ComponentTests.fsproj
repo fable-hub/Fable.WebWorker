@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>netstandard2.1</TargetFramework>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="Components.fs" />
+        <Compile Include="Main.fs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fable.Ripple.WebWorker\Fable.Ripple.WebWorker.fsproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Fable.Ripple.Dom.Test" />
+    </ItemGroup>
+</Project>

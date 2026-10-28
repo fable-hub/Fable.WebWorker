@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <Description>Signals for Fable.WebWorker, for use with Fable.Ripple</Description>
+        <TargetFramework>netstandard2.1</TargetFramework>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="RippleWebWorker.fs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="**\*.fsproj; **\*.fs" Exclude="bin\**; obj\**; **\*.fs.js" PackagePath="fable\" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Fable.WebWorker\Fable.WebWorker.fsproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Fable.Ripple" />
+    </ItemGroup>
+</Project>

@@ -1,0 +1,5 @@
+## Unreleased
+
+* Initial project
+* Add `Signal.WebWorker.start`, which starts the worker of a definition and terminates it when the current scope is disposed.
+* Add `Signal.WebWorker.map`, which sends the current value of a request signal, and the new value after each change, to the worker and returns a signal with the latest result as a `WorkerResult`. The result of a request that a newer one overtook is dropped.

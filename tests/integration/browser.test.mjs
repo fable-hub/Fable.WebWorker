@@ -504,3 +504,85 @@ describe("web-hook", () => {
     });
   });
 });
+
+describe("web-ripple", () => {
+  /** @type {Awaited<ReturnType<typeof compile>>} */
+  let fable;
+
+  beforeAll(async () => {
+    fable = await compile("web-ripple");
+  });
+
+  /**
+   * Walks the page: the first result arrives from the worker, and a change of the request signal
+   * gives the new result.
+   * @param {string} url
+   */
+  const walkRippleFlow = (url) =>
+    withChromium(async (tools) => {
+      const { page } = tools;
+      const { results } = await openPage(tools, url);
+      expect(results["42"]).toEqual({ handlerInWorker: true });
+      expect(await page.textContent("#state")).toBe("loaded 42");
+      // Signal.map of Fable.Ripple runs on the same page.
+      expect(await page.textContent("#doubled")).toBe("82");
+
+      await page.click("#next");
+      await page.waitForFunction(() => globalThis.__results["82"] !== undefined, null, { timeout: 20_000 });
+      expect((await page.evaluate(() => globalThis.__results))["82"]).toEqual({ handlerInWorker: true });
+      expect(await page.textContent("#state")).toBe("loaded 82");
+      expect(await page.textContent("#doubled")).toBe("162");
+
+      expect(runtimeErrors(tools.consoleMessages)).toEqual([]);
+      expect(tools.pageErrors).toEqual([]);
+    });
+
+  describe("Vite dev server", () => {
+    /** @type {Awaited<ReturnType<typeof dev>>} */
+    let server;
+
+    beforeAll(async () => {
+      server = await dev(fable.dir);
+    });
+    afterAll(async () => {
+      await server?.close();
+    });
+
+    test("the signal gets its results from the worker and follows the request signal", () =>
+      walkRippleFlow(server.url));
+  });
+
+  describe("production build", () => {
+    /** @type {Awaited<ReturnType<typeof productionBuild>>} */
+    let built;
+    /** @type {Awaited<ReturnType<typeof preview>>} */
+    let server;
+
+    beforeAll(async () => {
+      built = await productionBuild(fable.dir, { outDir: "dist" });
+      server = await preview(fable.dir, { outDir: "dist" });
+    });
+    afterAll(async () => {
+      await server?.close();
+    });
+
+    test("the signal gets its results from the worker and follows the request signal", () =>
+      walkRippleFlow(server.url));
+
+    test("the worker chunk contains no Fable.Ripple code", () => {
+      const workerFile = built.dist.find((f) => /^assets\/App\.worker-[\w-]+\.js$/.test(f));
+      expect(workerFile, built.dist.join("\n")).toBeDefined();
+      const worker = built.read(workerFile);
+      // Member names of Fable.Ripple's reactive nodes, and a case name of Fable.Ripple.WebWorker.
+      const markers = ["FirstObserver", "DeadObservers", "EffectFn", "Reloading"];
+      // The markers have to occur in the main chunk, or their absence from the worker chunk proves nothing.
+      const mainFiles = built.dist.filter((f) => /^assets\/index-[\w-]+\.js$/.test(f));
+      expect(mainFiles, built.dist.join("\n")).toHaveLength(1);
+      const main = built.read(mainFiles[0]);
+      for (const marker of markers) {
+        expect(main, `main chunk should contain ${marker}`).toContain(marker);
+        expect(worker, `worker chunk should not contain ${marker}`).not.toContain(marker);
+      }
+    });
+  });
+});

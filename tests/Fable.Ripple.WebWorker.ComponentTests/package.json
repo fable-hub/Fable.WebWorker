@@ -1,0 +1,12 @@
+{
+  "name": "fable-ripple-webworker-component-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "dotnet fable . -o out -e .fs.js --exclude Fable.WebWorker.CompilerPlugins --noCache --runScript"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.63.0"
+  }
+}

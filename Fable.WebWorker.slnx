@@ -7,9 +7,11 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Fable.WebWorker.CompilerPlugins.Tests/Fable.WebWorker.CompilerPlugins.Tests.fsproj" />
+    <Project Path="tests/Fable.Ripple.WebWorker.ComponentTests/Fable.Ripple.WebWorker.ComponentTests.fsproj" />
     <Project Path="tests/Fable.WebWorker.RuntimeTests/Fable.WebWorker.RuntimeTests.fsproj" />
     <Project Path="tests/Feliz.UseWebWorker.HookTests/Feliz.UseWebWorker.HookTests.fsproj" />
   </Folder>
+  <Project Path="src/Fable.Ripple.WebWorker/Fable.Ripple.WebWorker.fsproj" />
   <Project Path="src/Fable.WebWorker.CompilerPlugins/Fable.WebWorker.CompilerPlugins.fsproj" />
   <Project Path="src/Fable.WebWorker/Fable.WebWorker.fsproj" />
   <Project Path="src/Feliz.UseWebWorker/Feliz.UseWebWorker.fsproj" />

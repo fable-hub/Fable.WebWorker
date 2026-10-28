@@ -62,6 +62,16 @@ describe("nupkg contents", () => {
     const runtime = pkg.dependencies.find((d) => d.id === "Fable.WebWorker");
     expect(runtime?.version).toBe(testVersion);
   });
+
+  test("the Ripple wrapper ships its sources and depends on the runtime and Fable.Ripple", () => {
+    const pkg = readPackage("Fable.Ripple.WebWorker");
+    expect(pkg.names.filter((n) => /^fable\/[^/]+\.fs$/.test(n))).not.toEqual([]);
+    expect(pkg.names.filter((n) => /^fable\/[^/]+\.fsproj$/.test(n))).not.toEqual([]);
+    expect(pkg.names).toContain("README.md");
+    expect(pkg.dependencies.map((d) => d.id).sort()).toEqual(["Fable.Ripple", "Fable.WebWorker"]);
+    const runtime = pkg.dependencies.find((d) => d.id === "Fable.WebWorker");
+    expect(runtime?.version).toBe(testVersion);
+  });
 });
 
 /** @param {Awaited<ReturnType<typeof compileFixture>>} fable */
