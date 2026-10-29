@@ -71,3 +71,12 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* Overview cards (generated-index pages) show the full title and description instead of an ellipsis. */
+.theme-doc-card-title.text--truncate,
+.theme-doc-card-description.text--truncate {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

@@ -80,5 +80,5 @@ export default defineConfig({ worker: { format: "es" } });
 
 ## Where to go next
 
-* The [recipes](/recipes/responsive-computation) are user stories with complete code, most with a live demo.
+* The [recipes](/recipes) are user stories with complete code, most with a live demo.
 * The [Feliz playground](https://github.com/caroott/Fable.WebWorker/blob/main/playground/feliz/README.md) shows the worker, fallback and hook behaviour in a React app, and the [Ripple playground](https://github.com/caroott/Fable.WebWorker/blob/main/playground/ripple/README.md) shows `Signal.WebWorker.map` and `Signal.WebWorker.start` in a Fable.Ripple app.
