@@ -2,7 +2,6 @@
 slug: /
 title: Fable.WebWorker
 description: Start a web worker from F# without a string path to the worker file.
-hide_title: true
 hide_table_of_contents: true
 ---
 
@@ -10,9 +9,6 @@ import ComponentRender from '@site/src/components/ComponentRender';
 import {FractalDemo} from '@site/examples/fableoutput/Fractal/Demo.jsx';
 import workerSource from '!!raw-loader!@site/examples/Fractal/Mandelbrot.worker.fs';
 import demoSource from '!!raw-loader!@site/examples/Fractal/Demo.fs';
-
-<div className="start-hero">
-<div>
 
 # Fable.WebWorker
 
@@ -26,10 +22,8 @@ dotnet add package Feliz.UseWebWorker
 dotnet add package Fable.Ripple.WebWorker
 ```
 
-</div>
-<div>
-
-```fsharp title="Primes.worker.fs"
+```fsharp
+// Primes.worker.fs
 module MyApp.Primes
 
 open Fable.Core
@@ -39,18 +33,14 @@ open Fable.WebWorker
 let Worker =
     WebWorker.define (fun limit ->
         promise { return countPrimesBelow limit })
-```
 
-```fsharp title="Anywhere else"
+// anywhere else
 open Fable.WebWorker
 open MyApp
 
 let client = WebWorker.start Primes.Worker
 client.Dispatch 10000000 |> Promise.iter (printfn "%d primes")
 ```
-
-</div>
-</div>
 
 ## Try it
 
