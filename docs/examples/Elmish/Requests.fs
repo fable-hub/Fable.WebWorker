@@ -1,12 +1,12 @@
-module SharedCode.Messages
+module ElmishRecipe.Requests
 
 // No define and no DOM code in this file. The worker file and the page both reference it.
 
 /// A titled text.
 type Sample = { Title: string; Body: string }
 
-/// What the page sends. Each case is one operation of the worker.
-type Msg =
+/// What the program sends to the worker. Each case is one operation.
+type Request =
     | Count of string
     | Summarize of Sample
     | Reset
@@ -18,7 +18,7 @@ type Summary = {
     Longest: string
 }
 
-/// What the worker returns. Each case answers one case of Msg.
+/// What the worker returns. Each case answers one case of Request.
 type Reply =
     | Counted of words: int * total: int
     | Summarized of Summary

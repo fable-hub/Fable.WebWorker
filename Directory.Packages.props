@@ -5,10 +5,12 @@
   <ItemGroup>
     <PackageVersion Include="Fable.AST" Version="5.1.0" />
     <PackageVersion Include="Fable.Core" Version="5.2.0" />
+    <PackageVersion Include="Fable.Elmish" Version="5.0.2" />
     <PackageVersion Include="Fable.Promise" Version="3.3.0" />
     <PackageVersion Include="Fable.Ripple" Version="1.0.0-beta.8" />
     <PackageVersion Include="Fable.Ripple.Dom" Version="1.0.0-beta.11" />
     <PackageVersion Include="Feliz" Version="3.3.3" />
+    <PackageVersion Include="Feliz.UseElmish" Version="5.0.0" />
     <PackageVersion Include="FSharp.Core" Version="10.1.301" />
     <!-- dotnet tests for the compiler plugin -->
     <PackageVersion Include="Expecto" Version="11.1.1" />

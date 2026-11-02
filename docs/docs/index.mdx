@@ -6,7 +6,10 @@ hide_title: true
 hide_table_of_contents: true
 ---
 
-import RecipeCards from '@site/src/components/RecipeCards';
+import ComponentRender from '@site/src/components/ComponentRender';
+import {FractalDemo} from '@site/examples/fableoutput/Fractal/Demo.jsx';
+import workerSource from '!!raw-loader!@site/examples/Fractal/Mandelbrot.worker.fs';
+import demoSource from '!!raw-loader!@site/examples/Fractal/Demo.fs';
 
 <div className="start-hero">
 <div>
@@ -49,8 +52,18 @@ client.Dispatch 10000000 |> Promise.iter (printfn "%d primes")
 </div>
 </div>
 
-## Recipes
+## Try it
 
-<RecipeCards />
+The demo renders a Mandelbrot set in 16 tiles, one request per tile. Render it with 1, 2 or 4 workers and each tile appears when its reply arrives, then render it on the main thread. The dot and the frame counter run on `requestAnimationFrame`, so they keep moving during the worker renders and stop during the main-thread render.
 
-[Getting started](/getting-started) covers the setup, the [guides](/guides) the rules and the runtime behaviour, and the [API reference](/api) every member.
+<ComponentRender
+  defaultOpen={false}
+  code={[
+    {fileName: 'Mandelbrot.worker.fs', content: workerSource},
+    {fileName: 'Demo.fs', content: demoSource},
+  ]}
+>
+  <FractalDemo />
+</ComponentRender>
+
+The [recipes](/recipes) are user stories with complete code, [Getting started](/getting-started) covers the setup, the [guides](/guides) the rules and the runtime behaviour, and the [API reference](/api) every member.

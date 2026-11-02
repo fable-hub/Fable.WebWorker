@@ -1,9 +1,9 @@
-module SharedCode.TextStats
+module ElmishRecipe.TextStats
 
 open System
 open Fable.Core
 open Fable.WebWorker
-open SharedCode.Messages
+open ElmishRecipe.Requests
 
 let private wordsOf (text: string) : string[] =
     text.Split([| ' '; '\t'; '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
@@ -18,11 +18,11 @@ let private longest (words: string[]) : string =
 // whose copy the handler uses after a fallback to the main thread.
 let mutable private total = 0
 
-// One definition answers every case of Msg, and every case returns an Answer.
+// One definition answers every case of Request, and every case returns an Answer.
 let Worker =
-    WebWorker.define (fun (msg: Msg) -> promise {
+    WebWorker.define (fun (request: Request) -> promise {
         let reply =
-            match msg with
+            match request with
             | Count text ->
                 let words = (wordsOf text).Length
                 total <- total + words

@@ -39,7 +39,7 @@ fantomas formats `src`, `tests`, `build`, the `.fs` files under `docs/examples` 
 
 ## Documentation
 
-The site in `docs/` is Docusaurus with F# examples in `docs/examples`: run `cd docs && npm install && npm start` to compile them with Fable and serve the site, and `npm run build` for the production build that CI runs. A recipe is a page in `docs/docs/recipes` plus a folder `docs/examples/<Recipe>/`, listed in its `ItemGroup` of `docs/examples/Examples.fsproj`, plus a card in `docs/src/components/RecipeCards/recipes.ts`. The `docs` workflow publishes the site to GitHub Pages on every push to `main`.
+The site in `docs/` is Docusaurus with F# examples in `docs/examples`: run `cd docs && npm install && npm start` to compile them with Fable and serve the site, and `npm run build` for the production build that CI runs. A recipe is a page in `docs/docs/recipes` plus a folder `docs/examples/<Recipe>/`, listed in its `ItemGroup` of `docs/examples/Examples.fsproj`. The `docs` workflow publishes the site to GitHub Pages on every push to `main`.
 
 ## Lock files
 

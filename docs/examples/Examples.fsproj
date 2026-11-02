@@ -25,7 +25,7 @@
         <Compile Include="Cancel/Demo.fs" />
     </ItemGroup>
 
-    <!-- Recipes 8 to 13 -->
+    <!-- Recipes 8, 9, 11 to 14 -->
     <ItemGroup>
         <Compile Include="Errors/Handlers.worker.fs" />
         <Compile Include="Errors/Broken.worker.fs" />
@@ -38,9 +38,21 @@
         <Compile Include="SharedCode/Shared.fs" />
         <Compile Include="SharedCode/Stats.worker.fs" />
         <Compile Include="SharedCode/Demo.fs" />
-        <Compile Include="SharedCode/Messages.fs" />
-        <Compile Include="SharedCode/TextStats.worker.fs" />
-        <Compile Include="SharedCode/MessagesDemo.fs" />
+    </ItemGroup>
+
+    <!-- Recipe 10 -->
+    <ItemGroup>
+        <Compile Include="Elmish/Requests.fs" />
+        <Compile Include="Elmish/TextStats.worker.fs" />
+        <Compile Include="Elmish/Demo.fs" />
+        <PackageReference Include="Fable.Elmish" />
+        <PackageReference Include="Feliz.UseElmish" />
+    </ItemGroup>
+
+    <!-- Start page demo -->
+    <ItemGroup>
+        <Compile Include="Fractal/Mandelbrot.worker.fs" />
+        <Compile Include="Fractal/Demo.fs" />
     </ItemGroup>
 
     <ItemGroup>

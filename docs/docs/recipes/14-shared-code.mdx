@@ -1,0 +1,46 @@
+---
+title: Share types and helpers between page and worker
+sidebar_position: 14
+slug: shared-code
+description: Put request and result types and pure helpers in a module without a define, and keep everything the worker imports free of page code.
+---
+
+import ComponentRender from '@site/src/components/ComponentRender';
+import {SharedCodeDemo} from '@site/examples/fableoutput/SharedCode/Demo.jsx';
+import sharedSource from '!!raw-loader!@site/examples/SharedCode/Shared.fs';
+import workerSource from '!!raw-loader!@site/examples/SharedCode/Stats.worker.fs';
+import demoSource from '!!raw-loader!@site/examples/SharedCode/Demo.fs';
+
+The page and the worker agree on the shape of requests and results, and on rules such as which requests are valid. The demo keeps both in `Shared.fs`: the page uses `check` to disable the button and `describe` to print the result, and the worker uses `check` before it works. Enter 0 or 3000000 to see the message.
+
+<ComponentRender
+  code={[
+    {fileName: 'Shared.fs', content: sharedSource},
+    {fileName: 'Stats.worker.fs', content: workerSource},
+    {fileName: 'Demo.fs', content: demoSource},
+  ]}
+>
+  <SharedCodeDemo />
+</ComponentRender>
+
+The shared file comes first in the project, because F# compiles files in the order of the project file:
+
+```xml
+<ItemGroup>
+    <Compile Include="SharedCode/Shared.fs" />
+    <Compile Include="SharedCode/Stats.worker.fs" />
+    <Compile Include="SharedCode/Demo.fs" />
+</ItemGroup>
+```
+
+## How it works
+
+* `Shared.fs` has no `define` call. Both `Stats.worker.fs` and `Demo.fs` reference it, so each gets one copy of the types and one definition of the rules. The page bundle and the worker bundle each contain the module, and the two copies share no state.
+* The worker bundle contains everything the worker file imports. A module with React, Fable.Ripple or DOM code in that chain enlarges the worker, and one that touches `window` or `document` while it loads makes the worker script fail. The client then logs a script error and falls back to the main thread ([troubleshooting](/guides/troubleshooting)).
+* One definition can serve several operations through a union of requests that the shared module declares ([Elmish recipe](/recipes/elmish)).
+* A worker file that references another worker file pulls that file's code into its bundle. Put types that two worker files, or a worker file and a module that must stay lean, both need into a module like `Shared.fs` instead of into one of the worker files.
+
+## Watch out
+
+* With `.jsx` or `.tsx` output, a shared module with PascalCase exports needs an entry in the Fast Refresh exclude, or the worker fails on `window is not defined` ([Bundler setup](/guides/bundler-setup#fast-refresh)). This documentation site builds with Docusaurus 3.10, which has no Fast Refresh ([webpack](/guides/bundler-setup#webpack)), so the demo needs none.
+* Values cross the boundary as structured clones. A record keeps its fields and loses its prototype, so read the fields and do not call members on a cloned value ([handler assumptions](/guides/fallback-and-errors#handler-assumptions)).
