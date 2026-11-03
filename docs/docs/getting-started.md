@@ -4,6 +4,9 @@ slug: /getting-started
 description: Requirements, installation, a first worker and the Vite configuration.
 ---
 
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
 ## Requirements
 
 Fable 5.24.0 (older versions do not load the plugin, newer ones are untested) with JavaScript or TypeScript output. The test suite covers Vite 8. Vite 7 and other bundlers are not in it, although this documentation site builds with [webpack 5](/guides/bundler-setup#webpack).
@@ -19,6 +22,36 @@ dotnet add package Fable.Ripple.WebWorker   # optional Fable.Ripple signals
 The packages are not on nuget.org yet. `./build.sh pack` writes them to `artifacts/feed` and prints the version. Add them with `--version <version> --source <repository>/artifacts/feed` ([CONTRIBUTING.md](https://github.com/caroott/Fable.WebWorker/blob/main/CONTRIBUTING.md)).
 
 ## Your first worker
+
+These are the files a worker involves:
+
+<Tabs queryString={false}>
+<TabItem value="existing" label="Existing app" default>
+
+```text
+MyApp/
+├── MyApp.fsproj      add Fable.WebWorker; list Primes.worker.fs before App.fs
+├── Primes.worker.fs  new: one module-level WebWorker.define
+├── App.fs            add WebWorker.start Primes.Worker where you need it
+├── ...               the rest of the app stays as it is
+└── vite.config.js    add worker: { format: "es" }
+```
+
+</TabItem>
+<TabItem value="minimal" label="Minimal app">
+
+```text
+MyApp/
+├── MyApp.fsproj      Fable.WebWorker package; Primes.worker.fs listed before App.fs
+├── Primes.worker.fs  one module-level WebWorker.define
+├── App.fs            WebWorker.start Primes.Worker
+├── index.html        loads App.fs.js with <script type="module">
+├── package.json      vite; start script: dotnet fable && vite
+└── vite.config.js    worker: { format: "es" }
+```
+
+</TabItem>
+</Tabs>
 
 Put one worker into a file named `*.worker.fs`, and add it to the `Compile Include` list before the files that use it. `define` must run at module level ([rules](/guides/rules)):
 
@@ -48,24 +81,12 @@ let Worker =
 
 The handler takes the request and returns a `JS.Promise` of the result. The compiler plugin adds the worker URL and an ID to the call, so nothing names the file. Start the worker from any other module and send it requests:
 
-```fsharp
+```fsharp title="App.fs"
 open Fable.WebWorker
 open MyApp
 
 let client = WebWorker.start Primes.Worker
 client.Dispatch 10000000 |> Promise.iter (printfn "%d primes")
-```
-
-A minimal app needs these files:
-
-```text
-MyApp/
-├── MyApp.fsproj      Fable.WebWorker package; Primes.worker.fs listed before App.fs
-├── Primes.worker.fs  one module-level WebWorker.define
-├── App.fs            WebWorker.start Primes.Worker
-├── index.html        loads App.fs.js with <script type="module">
-├── package.json      vite; start script: dotnet fable && vite
-└── vite.config.js    worker.format "es"
 ```
 
 In a Feliz component, `React.useWebWorker` starts the worker with the component and stops it on unmount. In a Fable.Ripple component, `Signal.WebWorker.map` turns a request signal into a result signal:
