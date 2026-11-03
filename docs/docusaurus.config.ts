@@ -40,6 +40,7 @@ const config: Config = {
   ],
 
   themeConfig: {
+    colorMode: {defaultMode: 'light', disableSwitch: false, respectPrefersColorScheme: true},
     navbar: {
       title: 'Fable.WebWorker',
       logo: {alt: 'fable-hub logo', src: 'img/fable-hub-logo.svg', href: '/'},
