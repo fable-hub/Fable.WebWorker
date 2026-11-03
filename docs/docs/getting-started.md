@@ -56,6 +56,18 @@ let client = WebWorker.start Primes.Worker
 client.Dispatch 10000000 |> Promise.iter (printfn "%d primes")
 ```
 
+A minimal app needs these files:
+
+```text
+MyApp/
+├── MyApp.fsproj      Fable.WebWorker package; Primes.worker.fs listed before App.fs
+├── Primes.worker.fs  one module-level WebWorker.define
+├── App.fs            WebWorker.start Primes.Worker
+├── index.html        loads App.fs.js with <script type="module">
+├── package.json      vite; start script: dotnet fable && vite
+└── vite.config.js    worker.format "es"
+```
+
 In a Feliz component, `React.useWebWorker` starts the worker with the component and stops it on unmount. In a Fable.Ripple component, `Signal.WebWorker.map` turns a request signal into a result signal:
 
 ```fsharp
