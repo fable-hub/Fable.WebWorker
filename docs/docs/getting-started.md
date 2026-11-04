@@ -9,7 +9,7 @@ import TabItem from '@theme/TabItem';
 
 ## Requirements
 
-Fable 5.24.0 (older versions do not load the plugin, newer ones are untested) with JavaScript or TypeScript output. The test suite covers Vite 8. Vite 7 and other bundlers are not in it, although this documentation site builds with [webpack 5](/guides/bundler-setup#webpack).
+Fable 5.24.0 or newer (older versions do not load the plugin, 5.26.0 is the newest tested) with JavaScript or TypeScript output. The test suite covers Vite 8. Vite 7 and other bundlers are not in it, although this documentation site builds with [webpack 5](/guides/bundler-setup#webpack).
 
 ## Install
 

@@ -104,7 +104,7 @@ module WorkerId =
     let safeName (id: string) : string = id.Replace(':', '_')
 
     /// The name of the file Fable writes for a source file, which is the last segment of the
-    /// URL the worker is started from. This mirrors the output path logic of Fable.Cli (Fable 5.24).
+    /// URL the worker is started from. This mirrors the output path logic of Fable.Cli (Fable 5.26).
     /// A source file inside a `fable_modules` folder is a NuGet package source, and Fable gives it
     /// the default extension (`.fs.js`, or `.fs.ts` for TypeScript) whatever `-e` and `-o` say.
     /// Every other file takes `fileExtension`, the `FileExtension` option that Fable passes to

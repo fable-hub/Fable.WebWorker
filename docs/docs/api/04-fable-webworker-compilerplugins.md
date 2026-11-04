@@ -5,7 +5,7 @@ slug: fable-webworker-compilerplugins
 description: The WorkerFactory attribute of the Fable plugin.
 ---
 
-Namespace `Fable.WebWorker.CompilerPlugins`. The package contains the plugin DLL and no `fable/` folder, so a consumer needs no `--exclude`. `Fable.WebWorker` brings it along; install it on its own only to put the attribute on your own runtime ([custom runtimes](/guides/how-it-works#custom-runtimes)). It needs Fable 5.24.
+Namespace `Fable.WebWorker.CompilerPlugins`. The package contains the plugin DLL and no `fable/` folder, so a consumer needs no `--exclude`. `Fable.WebWorker` brings it along; install it on its own only to put the attribute on your own runtime ([custom runtimes](/guides/how-it-works#custom-runtimes)). It needs Fable 5.24.0 or newer.
 
 ## WorkerFactoryAttribute
 

@@ -4,7 +4,7 @@
 
 * .NET SDK 10 (`global.json` sets 10.0.100 with `rollForward` `latestMinor`, which accepts any 10.x from 10.0.100)
 * Node.js 22 and npm
-* The local dotnet tools: run `dotnet tool restore` once. They are Fable 5.24.0 and fantomas.
+* The local dotnet tools: run `dotnet tool restore` once. They are Fable 5.26.0 and fantomas.
 * The Playwright Chromium browser for the integration tests: run `cd tests/integration && npm ci && npx playwright install chromium` once. The component tests in `tests/Fable.Ripple.WebWorker.ComponentTests` launch the same Chromium, so keep the `playwright` version in both `package.json` files equal.
 * On Linux, the Electron tests need a display. Run `xvfb-run -a ./build.sh test` there. Without a display the runner skips them.
 
