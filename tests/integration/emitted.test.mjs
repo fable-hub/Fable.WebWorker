@@ -190,6 +190,20 @@ describe("twodefs", () => {
   });
 });
 
+describe("web-basic defineTask", () => {
+  test("defineTask gets the worker URL factory like define", async () => {
+    const fable = await compiled("web-basic", javascript);
+    expect(fable.exitCode, fable.log).toBe(0);
+    const text = fable.read("App.worker.js");
+    expect(text).toContain("defineTask");
+    expect(countNewWorker(text)).toBe(2);
+    const ctors = constructors(text);
+    expect(ctors).toHaveLength(2);
+    expect(ctors.map((c) => c.url)).toEqual(["App.worker.js", "App.worker.js"]);
+    expect(ctors[0].workerId).not.toBe(ctors[1].workerId);
+  });
+});
+
 describe("ownmember", () => {
   test("a call of the project's own attributed member gets the URL", async () => {
     const fable = await compiled("ownmember", javascript);

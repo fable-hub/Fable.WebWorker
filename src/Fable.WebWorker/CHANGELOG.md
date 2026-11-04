@@ -5,6 +5,7 @@
 * Add `WorkerDef<'Req, 'Res>` with the fields `Id`, `Ctor` and `Handle`.
 * Add `WorkerClient<'Req, 'Res>` with `Dispatch`, `Terminate` and `InWorker`.
 * Add `WebWorker.define`, which defines a worker and registers its handler inside a worker.
+* Add `WebWorker.defineTask`, which takes a handler that returns a Task.
 * Add `WebWorker.start`, which starts the worker and falls back to the main thread when the worker cannot answer.
 * Add `WebWorker.isWorkerScope`, which is true inside a dedicated worker.
 * Add `WebWorker.warmUp`, which starts a worker once to load its script early.

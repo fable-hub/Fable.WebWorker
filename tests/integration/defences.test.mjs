@@ -74,7 +74,7 @@ describe("runtime defences in the dev server", () => {
           expect(r.replies[0]).toMatchObject({ version: 1, kind: "ambiguous" });
           const errors = runtimeErrors(consoleMessages);
           expect(errors).toHaveLength(1);
-          expect(errors[0]).toContain(`the worker ${r.id} has one call site that ran WebWorker.define more than once`);
+          expect(errors[0]).toContain(`the worker ${r.id} has one call site that ran WebWorker.define or WebWorker.defineTask more than once`);
         });
       },
       limit,

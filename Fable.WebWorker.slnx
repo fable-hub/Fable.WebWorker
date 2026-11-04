@@ -14,6 +14,7 @@
     <Project Path="tests/Fable.Ripple.WebWorker.ComponentTests/Fable.Ripple.WebWorker.ComponentTests.fsproj" />
     <Project Path="tests/Fable.WebWorker.RuntimeTests/Fable.WebWorker.RuntimeTests.fsproj" />
     <Project Path="tests/Feliz.UseWebWorker.HookTests/Feliz.UseWebWorker.HookTests.fsproj" />
+    <Project Path="tests/SharedTask.Dotnet.Tests/SharedTask.Dotnet.Tests.fsproj" />
   </Folder>
   <Project Path="src/Fable.Ripple.WebWorker/Fable.Ripple.WebWorker.fsproj" />
   <Project Path="src/Fable.WebWorker.CompilerPlugins/Fable.WebWorker.CompilerPlugins.fsproj" />

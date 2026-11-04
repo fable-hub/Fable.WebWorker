@@ -20,13 +20,22 @@ static member define:
 
 Defines a worker. Call it at module level in the file that becomes the worker ([rules](/guides/rules)). The compiler plugin supplies `ctor` and the ID, so calls pass only the handler. Inside a worker the handler is registered under the ID, and outside a worker the call only records the definition. Without the plugin, `Ctor` is `None` and `define` logs a warning, and the definition runs on the main thread.
 
+### defineTask
+
+```fsharp
+static member defineTask:
+    handle: ('Req -> Task<'Res>) * ?ctor: (unit -> WorkerInstance) -> WorkerDef<'Req, 'Res>
+```
+
+Defines a worker whose handler returns a `Task`, so it can be a `task { }` block. The rules, the plugin-supplied `ctor` and ID, and the result are those of `define`. The definition is started and dispatched like any other, and `Dispatch` returns a promise. Requirements and limits of task handlers are in [Task handlers](/guides/rules#task-handlers).
+
 ### start
 
 ```fsharp
 static member start: def: WorkerDef<'Req, 'Res> -> WorkerClient<'Req, 'Res>
 ```
 
-Starts the worker of a definition and returns a client. The client runs on the main thread from the start when the definition has no constructor, the page has no `Worker`, `define` ran more than once on the page for the ID, or the dev server inlined the definition. The last two cases log an error.
+Starts the worker of a definition and returns a client. The client runs on the main thread from the start when the definition has no constructor, the page has no `Worker`, `define` or `defineTask` ran more than once on the page for the ID, or the dev server inlined the definition. The last two cases log an error.
 
 After the start, the client falls back to the main thread on the conditions in [Fallback and errors](/guides/fallback-and-errors#fallback). An explicit constructor has to return a fresh worker that runs this runtime, or its requests stay pending.
 

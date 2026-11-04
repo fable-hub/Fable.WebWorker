@@ -5,6 +5,10 @@ slug: testing
 description: Why handlers run on the main thread under Node and jsdom, how to force that anywhere, and how to get real workers in a browser test.
 ---
 
+import CodeBlock from '@theme/CodeBlock';
+import handlerSource from '!!raw-loader!@site/examples/SharedTask/Summary.fs';
+import taskWorkerSource from '!!raw-loader!@site/examples/SharedTask/Summary.worker.fs';
+
 A test runner that runs in Node has no `Worker` global, and neither has jsdom. `WebWorker.start` then returns a client that calls the handler on the main thread, without a console message, so a test can dispatch to a definition and check the result. The test below runs unchanged in Vitest with the `node` or the `jsdom` environment:
 
 ```fsharp
@@ -37,6 +41,45 @@ test "counts the primes below 100" (fun () -> promise {
 ## Force the main thread
 
 `{ def with Ctor = None }` is the same definition without a worker constructor, so `WebWorker.start` runs it on the main thread in any environment, including a browser. Use it to test the handler in a browser test, or to compare the main-thread run with the worker run. It logs nothing. A `Ctor` set to `None` and a missing `Worker` global are the only fallbacks without a console message.
+
+## Test the handler on .NET
+
+A handler written as `task { }` runs on .NET as well, so a plain .NET test can call it. The handler file follows [the rules for code shared with .NET](/guides/rules#task-handlers), and only the `*.worker.fs` file calls `defineTask`.
+
+<CodeBlock language="fsharp" title="Summary.fs" showLineNumbers>{handlerSource}</CodeBlock>
+
+<CodeBlock language="fsharp" title="Summary.worker.fs" showLineNumbers>{taskWorkerSource}</CodeBlock>
+
+The .NET test project compiles the handler file through a link and has no reference to Fable.WebWorker or any Fable package:
+
+```xml
+<ItemGroup>
+    <Compile Include="../../docs/examples/SharedTask/Summary.fs" Link="Summary.fs" />
+    <Compile Include="Main.fs" />
+</ItemGroup>
+```
+
+A test awaits the task:
+
+```fsharp
+[<Tests>]
+let tests =
+    testList "Summary.handle on .NET" [
+        testTask "summarizes the values" {
+            let! (result: Summary.Stats) =
+                Summary.handle {
+                    Values = [ 1.0; 2.0; 6.0 ]
+                    DelayMs = 0
+                }
+
+            Expect.equal result.Count 3 "count"
+            Expect.floatClose Accuracy.high result.Mean 3.0 "mean"
+            Expect.floatClose Accuracy.high result.Max 6.0 "max"
+        }
+    ]
+```
+
+The files are in `docs/examples/SharedTask` and the project is `tests/SharedTask.Dotnet.Tests`.
 
 ## Run real workers
 

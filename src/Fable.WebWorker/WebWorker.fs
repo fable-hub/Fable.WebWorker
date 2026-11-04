@@ -16,7 +16,7 @@ type WorkerInstance =
     /// Receives script errors of the worker.
     abstract onerror: (obj -> unit) with get, set
 
-/// A worker definition. Create it with WebWorker.define and run it with WebWorker.start.
+/// A worker definition. Create it with WebWorker.define or WebWorker.defineTask and run it with WebWorker.start.
 type WorkerDef<'Req, 'Res> = {
     /// The ID that the compiler plugin derives from the call site. It is empty when the
     /// definition has no plugin-made constructor.
@@ -394,13 +394,26 @@ type WebWorker =
     static member define(handle: 'Req -> JS.Promise<'Res>, ?ctor: unit -> WorkerInstance) : WorkerDef<'Req, 'Res> =
         Internal.defineWith ctor handle
 
+    /// Defines a worker whose handler returns a Task, so it can be written as a task { } block. It
+    /// follows the same rules as define: call it at module level, in the file that becomes the worker.
+    /// The compiler plugin fills in the constructor and the ID, so calls pass only the handler.
+    ///
+    /// In Fable a Task is a JavaScript promise, so the worker side is the same as for define. Fable
+    /// 5.26 and 5.27 emit TypeScript for task blocks that tsc rejects (TS2347), so use define for a
+    /// TypeScript target.
+    [<WorkerFactory>]
+    static member defineTask
+        (handle: 'Req -> System.Threading.Tasks.Task<'Res>, ?ctor: unit -> WorkerInstance)
+        : WorkerDef<'Req, 'Res> =
+        Internal.defineWith ctor (fun r -> unbox<JS.Promise<'Res>>(handle r))
+
     /// Starts the worker of a definition and returns a client for it. Requests and results cross the
     /// worker boundary by structured clone, so do not change a request before its promise settles.
     ///
     /// The client runs on the main thread from the start when the definition has no constructor, the
-    /// page has no Worker, define ran more than once on the page for the same worker ID (a hot-reload
-    /// rerun of the same module does not count), or the dev flag is set and the dev server inlined the
-    /// definition into another module. The last two cases log a console error.
+    /// page has no Worker, define or defineTask ran more than once on the page for the same worker ID (a
+    /// hot-reload rerun of the same module does not count), or the dev flag is set and the dev server
+    /// inlined the definition into another module. The last two cases log a console error.
     ///
     /// After the start the client falls back to the main thread when the constructor throws, the worker
     /// reports a script error, the worker answers that it has no handler or an ambiguous one, a reply
@@ -435,13 +448,13 @@ type WebWorker =
                 JS.console.error (
                     "Fable.WebWorker: the worker "
                     + def.Id
-                    + " has one call site that ran WebWorker.define more than once. Wrapper functions, loops, List.map WebWorker.define, and function values or inline helpers used twice cause this. The definition runs on the main thread."
+                    + " has one call site that ran WebWorker.define or WebWorker.defineTask more than once. Wrapper functions, loops, List.map WebWorker.define, and function values or inline helpers used twice cause this. The definition runs on the main thread."
                 )
 
                 mainThread
             | Some e when e.inlined ->
                 JS.console.error (
-                    "Fable.WebWorker: WebWorker.define for the worker "
+                    "Fable.WebWorker: WebWorker.define or WebWorker.defineTask for the worker "
                     + def.Id
                     + " was inlined into another module by an inline helper. That is not supported, so the definition runs on the main thread. If this is a build made with vite build, check that NODE_ENV is production or unset, because Vite sets its DEV flag from it."
                 )
@@ -523,13 +536,13 @@ type WebWorker =
                                         fallback (
                                             "Fable.WebWorker: the worker "
                                             + def.Id
-                                            + " has no handler registered for this definition. WebWorker.define has to run at module level of the worker file, not inside a function, a lazy value, a class or after an await. Other causes are a worker file edited since the page loaded, and a definition that is a function value or inline helper from another file. Requests run on the main thread."
+                                            + " has no handler registered for this definition. WebWorker.define or WebWorker.defineTask has to run at module level of the worker file, not inside a function, a lazy value, a class or after an await. Other causes are a worker file edited since the page loaded, and a definition that is a function value or inline helper from another file. Requests run on the main thread."
                                         )
                                     | "ambiguous" ->
                                         fallback (
                                             "Fable.WebWorker: the worker "
                                             + def.Id
-                                            + " has one call site that ran WebWorker.define more than once. Wrapper functions, loops, List.map WebWorker.define, and function values or inline helpers used twice cause this. Requests run on the main thread."
+                                            + " has one call site that ran WebWorker.define or WebWorker.defineTask more than once. Wrapper functions, loops, List.map WebWorker.define, and function values or inline helpers used twice cause this. Requests run on the main thread."
                                         )
                                     | "ok" -> settle (fun p -> p.Resolve d?res)
                                     | "error" -> settle (fun p -> p.Reject(Internal.newError d?error))

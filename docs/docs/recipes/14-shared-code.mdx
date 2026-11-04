@@ -37,6 +37,7 @@ The shared file comes first in the project, because F# compiles files in the ord
 
 * `Shared.fs` has no `define` call. Both `Stats.worker.fs` and `Demo.fs` reference it, so each gets one copy of the types and one definition of the rules. The page bundle and the worker bundle each contain the module, and the two copies share no state.
 * The worker bundle contains everything the worker file imports. A module with React, Fable.Ripple or DOM code in that chain enlarges the worker, and one that touches `window` or `document` while it loads makes the worker script fail. The client then logs a script error and falls back to the main thread ([troubleshooting](/guides/troubleshooting)).
+* A handler written as `task { }` in such a file also runs in a .NET test ([test the handler on .NET](/recipes/testing#test-the-handler-on-net)).
 * One definition can serve several operations through a union of requests that the shared module declares ([Elmish recipe](/recipes/elmish)).
 * A worker file that references another worker file pulls that file's code into its bundle. Put types that two worker files, or a worker file and a module that must stay lean, both need into a module like `Shared.fs` instead of into one of the worker files.
 

@@ -10,8 +10,8 @@ Runtime and build messages start with `Fable.WebWorker:`.
 | Message | Cause |
 |---|---|
 | the compiler plugin did not run | Fable skipped the plugin (it prints "Skipping Fable plugins"). |
-| ... has no handler registered for this definition | `define` breaks a [rule](/guides/rules), or the worker file changed after the page loaded. |
-| ... ran WebWorker.define more than once | Duplicate IDs, see [rules](/guides/rules). |
+| ... has no handler registered for this definition | `define` or `defineTask` breaks a [rule](/guides/rules), or the worker file changed after the page loaded. |
+| ... ran WebWorker.define or WebWorker.defineTask more than once | Duplicate IDs, see [rules](/guides/rules). |
 | ... was inlined into another module by an inline helper | An `inline` helper around `define`, or a [development build](/guides/bundler-setup#vite). |
 | worker script error | The worker file failed to load. The text after it names the reason (`window is not defined`: [Fast Refresh](/guides/bundler-setup#fast-refresh)). |
 | the worker constructor threw | `new Worker` failed, for example under a content security policy. |

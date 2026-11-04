@@ -56,6 +56,9 @@ describe("web-basic", () => {
     expect(results.name).toBe(safeName(results.id));
     expect(results.name).toBe(results.id.replaceAll(":", "_"));
     expect(results.name).not.toContain(":");
+    expect(results.taskValue).toBe(42);
+    expect(results.taskHandlerInWorker).toBe(true);
+    expect(results.taskClientInWorker).toBe(true);
     expect(runtimeErrors(consoleMessages)).toEqual([]);
     expect(pageErrors).toEqual([]);
   };
@@ -74,6 +77,22 @@ describe("web-basic", () => {
     test("a handler that throws rejects the promise with its message and keeps the worker", () => {
       expect(page.results.thrown).toBe("negative input");
       expect(page.results.clientInWorkerAfterThrow).toBe(true);
+    });
+
+    test("a defineTask handler with Task.Delay runs in its own worker", () => {
+      expect(page.results.taskId).toMatch(/^WebBasic\/App\.worker\.fs:\d+:\d+:[0-9a-f]{8}$/);
+      expect(page.results.taskId).not.toBe(page.results.id);
+    });
+
+    test("a defineTask handler that throws rejects the promise with its message", () => {
+      expect(page.results.taskThrown).toBe("negative task input");
+    });
+
+    test("a defineTask definition without a constructor runs on the main thread", () => {
+      expect(page.results.taskMainValue).toBe(42);
+      expect(page.results.taskMainHandlerInWorker).toBe(false);
+      expect(page.results.taskMainClientInWorker).toBe(false);
+      expect(runtimeErrors(page.consoleMessages).filter((m) => m.includes(page.results.taskId))).toEqual([]);
     });
   });
 

@@ -1,6 +1,7 @@
 module AppWorker
 
 open Fable.Core
+open System.Threading.Tasks
 open Fable.Core.JS
 open Fable.WebWorker
 
@@ -21,6 +22,21 @@ let Worker =
 
         return {
             value = x + 1
+            inWorker = WebWorker.isWorkerScope ()
+            name = selfName ()
+        }
+    })
+
+/// A Task handler. A negative request makes it throw after the delay.
+let TaskWorker =
+    WebWorker.defineTask (fun (x: int) -> task {
+        do! Task.Delay 10
+
+        if x < 0 then
+            failwith "negative task input"
+
+        return {
+            value = x * 2
             inWorker = WebWorker.isWorkerScope ()
             name = selfName ()
         }

@@ -49,6 +49,12 @@
         <PackageReference Include="Feliz.UseElmish" />
     </ItemGroup>
 
+    <!-- Shared task handler -->
+    <ItemGroup>
+        <Compile Include="SharedTask/Summary.fs" />
+        <Compile Include="SharedTask/Summary.worker.fs" />
+    </ItemGroup>
+
     <!-- Start page demo -->
     <ItemGroup>
         <Compile Include="Fractal/Mandelbrot.worker.fs" />
