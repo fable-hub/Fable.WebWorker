@@ -142,6 +142,13 @@ let ParentProbe (def: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
     let dispatch = React.useWebWorker def
     Child(dispatch, capture)
 
+/// Dispatches once from its own mount effect with an empty dependency array, which StrictMode runs twice.
+[<ReactComponent>]
+let MountProbe (def: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
+    let dispatch = React.useWebWorker def
+    React.useEffect ((fun () -> capture (dispatch 23)), [||])
+    Html.none
+
 describe
     "React.useWebWorker"
     (fun () ->
@@ -288,6 +295,50 @@ describe
                 let rendered = render (EarlyProbe(def, results.Add))
                 expect(calls.Posted.Count).toBe 1
                 rendered.unmount ()
+                let! outcome = outcomeWithin results.[0] 50
+                do! wait 20
+                expect(outcome).toBe "pending"
+                expect(unhandledRejections ()).toBe 0
+            })
+    )
+
+describe
+    "React.useWebWorker under StrictMode"
+    (fun () ->
+        afterEach (fun () ->
+            cleanup ()
+            removeWorkerGlobal ()
+        )
+
+        testAsync
+            "under StrictMode a dispatch from a mount effect is answered by the second worker"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                let def, calls = definition "sm1"
+                let results = ResizeArray<JS.Promise<int>>()
+
+                render (strictMode (MountProbe(def, results.Add))) |> ignore
+
+                expect(calls.Constructed.Value).toBe 2
+                expect(calls.Terminated.Value).toBe 1
+                expect(calls.Posted.Count).toBe 2
+                expect(results.Count).toBe 2
+                let second: obj = calls.Posted.[1]
+                calls.Answer (second?id) 46
+                let! result = results.[1]
+                expect(result).toBe 46
+            })
+
+        testAsync
+            "under StrictMode the request of the first mount never settles"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                countUnhandledRejections ()
+                let def, _ = definition "sm2"
+                let results = ResizeArray<JS.Promise<int>>()
+
+                render (strictMode (MountProbe(def, results.Add))) |> ignore
+
                 let! outcome = outcomeWithin results.[0] 50
                 do! wait 20
                 expect(outcome).toBe "pending"

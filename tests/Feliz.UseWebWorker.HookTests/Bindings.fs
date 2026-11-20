@@ -33,3 +33,10 @@ let render (element: ReactElement) : RenderResult = jsNative
 /// Unmounts everything that render mounted.
 [<Import("cleanup", "@testing-library/react")>]
 let cleanup () : unit = jsNative
+
+[<Import("StrictMode", "react")>]
+let private strictModeComponent: obj = jsNative
+
+/// Wraps a child in React.StrictMode, which mounts, cleans up and mounts again.
+let strictMode (child: ReactElement) : ReactElement =
+    ReactInternal.createElementWithChild (unbox<ReactNode> strictModeComponent, null, child)
