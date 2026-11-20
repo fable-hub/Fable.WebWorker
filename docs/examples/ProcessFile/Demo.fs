@@ -2,6 +2,7 @@ module ProcessFile.Demo
 
 open Fable.Core
 open Feliz
+open Fable.WebWorker
 open Browser.Types
 open ProcessFile
 
@@ -17,26 +18,19 @@ let private sampleFile () =
 
 [<ReactComponent>]
 let FileDemo () =
-    let dispatch = React.useWebWorker Summarize.Worker
-    let busy, setBusy = React.useState false
-    let summary, setSummary = React.useState None
-    let failure, setFailure = React.useState ""
+    let result, summarize = React.useWebWorkerResult Summarize.Worker
 
-    let summarize (file: File) =
-        promise {
-            setBusy true
-            setFailure ""
+    let busy =
+        match result with
+        | Some WorkerResult.Loading
+        | Some(WorkerResult.Reloading _) -> true
+        | _ -> false
 
-            try
-                let! reply = dispatch file
-                setSummary (Some reply)
-            with e ->
-                setSummary None
-                setFailure e.Message
-
-            setBusy false
-        }
-        |> Promise.start
+    let summary =
+        match result with
+        | Some(WorkerResult.Loaded s)
+        | Some(WorkerResult.Reloading s) -> Some s
+        | _ -> None
 
     Html.div [
         Html.div [
@@ -61,11 +55,12 @@ let FileDemo () =
         ]
         Html.p [
             prop.text (
-                match summary with
-                | Some s ->
+                match result with
+                | Some(WorkerResult.Loaded s)
+                | Some(WorkerResult.Reloading s) ->
                     $"{s.name}: {s.bytes} bytes, {s.lines} lines, {s.words} words. Read and hashed in {int s.ms} ms. The handler ran in a worker: {s.inWorker}."
-                | None when busy -> "Reading..."
-                | None when failure <> "" -> $"The worker failed: {failure}"
+                | Some WorkerResult.Loading -> "Reading..."
+                | Some(WorkerResult.Failed message) -> $"The worker failed: {message}"
                 | None -> "Pick a file or create the sample."
             )
         ]

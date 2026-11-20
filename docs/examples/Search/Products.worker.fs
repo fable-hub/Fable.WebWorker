@@ -48,6 +48,11 @@ let private search (query: string) (limit: int) =
 
     total, matches.ToArray()
 
+// Counts the requests this worker computed. The page compares it with the number of keystrokes to show how
+// many requests coalescing dropped before they were posted. Module-level code of a worker file also runs on
+// the page, so the page's own copy of this counter is what a main-thread fallback would count.
+let mutable private handled = 0
+
 // The request carries a few characters and a number. Only the matches and their count come back.
 let Worker =
     WebWorker.define
@@ -58,11 +63,12 @@ let Worker =
                     limit: int
                     delayMs: int
                 |}) -> promise {
+            handled <- handled + 1
             let started = now ()
             let total, matches = search req.query req.limit
             let ms = now () - started
 
-            // The demo can delay the reply, to show answers that arrive out of order.
+            // The delay keeps the worker busy longer, so more keystrokes wait and fewer requests get computed.
             if req.delayMs > 0 then
                 do! Promise.sleep req.delayMs
 
@@ -71,6 +77,7 @@ let Worker =
                 total = total
                 matches = matches
                 ms = ms
+                handled = handled
                 inWorker = WebWorker.isWorkerScope ()
             |}
         })

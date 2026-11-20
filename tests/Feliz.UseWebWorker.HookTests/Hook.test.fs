@@ -30,11 +30,38 @@ type Calls = {
     Terminated: int ref
     /// Every message the stub worker received, in order.
     Posted: ResizeArray<obj>
+    /// The 1-based number of the constructed worker that received each post, in post order.
+    PostedTo: ResizeArray<int>
     /// How often the handler ran on the main thread.
     Handled: int ref
-    /// Replies to the recorded request with this id, as the worker would. The arguments are the id and the result.
+    /// Replies to the recorded request with this id, as the worker would. The arguments are the id and the
+    /// result.
     Answer: int -> int -> unit
 }
+
+/// The last entry of a list that a probe fills once per render, such as the states or the run functions.
+let latest (items: ResizeArray<'T>) = items.[items.Count - 1]
+
+/// A one-line form of the state, so a test can assert it with one toBe.
+let shown (state: WorkerResult<int> option) =
+    match state with
+    | None -> "none"
+    | Some WorkerResult.Loading -> "loading"
+    | Some(WorkerResult.Reloading previous) -> $"reloading {previous}"
+    | Some(WorkerResult.Loaded res) -> $"loaded {res}"
+    | Some(WorkerResult.Failed message) -> $"failed {message}"
+
+/// The envelope a worker sends for a request it answered.
+let okReply (id: obj) (res: int) : obj =
+    createObj [
+        "data"
+        ==> createObj [
+            "fableWebWorker" ==> Internal.protocolVersion
+            "id" ==> id
+            "kind" ==> "ok"
+            "res" ==> res
+        ]
+    ]
 
 /// A definition whose constructor is a function with a workerId property, as the compiler plugin
 /// would emit it. The worker it returns only records the calls.
@@ -42,6 +69,7 @@ let definition (id: string) : WorkerDef<int, int> * Calls =
     let constructed = ref 0
     let terminated = ref 0
     let posted = ResizeArray<obj>()
+    let postedTo = ResizeArray<int>()
     let handled = ref 0
     let worker = ref null
 
@@ -49,30 +77,26 @@ let definition (id: string) : WorkerDef<int, int> * Calls =
         Constructed = constructed
         Terminated = terminated
         Posted = posted
+        PostedTo = postedTo
         Handled = handled
         Answer =
             fun id res ->
                 let onmessage: obj -> unit = worker.Value?onmessage
 
-                onmessage (
-                    createObj [
-                        "data"
-                        ==> createObj [
-                            "fableWebWorker" ==> Internal.protocolVersion
-                            "id" ==> id
-                            "kind" ==> "ok"
-                            "res" ==> res
-                        ]
-                    ]
-                )
+                onmessage (okReply id res)
     }
 
     let ctor () =
         constructed.Value <- constructed.Value + 1
+        let number = constructed.Value
 
         worker.Value <-
             createObj [
-                "postMessage" ==> (fun (m: obj) -> posted.Add m)
+                "postMessage"
+                ==> (fun (m: obj) ->
+                    posted.Add m
+                    postedTo.Add number
+                )
                 "terminate" ==> (fun () -> terminated.Value <- terminated.Value + 1)
                 "onmessage" ==> null
                 "onerror" ==> null
@@ -147,6 +171,62 @@ let ParentProbe (def: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
 let MountProbe (def: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
     let dispatch = React.useWebWorker def
     React.useEffect ((fun () -> capture (dispatch 23)), [||])
+    Html.none
+
+/// Hands the state and the run function of every render to the test.
+[<ReactComponent>]
+let ResultProbe
+    (def: WorkerDef<int, int>, states: ResizeArray<WorkerResult<int> option>, runs: ResizeArray<int -> unit>)
+    =
+    let result, run = React.useWebWorkerResult def
+    states.Add result
+    runs.Add run
+    Html.none
+
+/// Runs one request from its own mount effect with an empty dependency array, which StrictMode runs twice.
+[<ReactComponent>]
+let ResultMountProbe (def: WorkerDef<int, int>, states: ResizeArray<WorkerResult<int> option>) =
+    let result, run = React.useWebWorkerResult def
+    React.useEffect ((fun () -> run 7), [||])
+    states.Add result
+    Html.none
+
+/// Runs one request from a mount effect, once for the life of the component. StrictMode runs that
+/// effect twice, so the second pass sends nothing and the cancelled first request is never replaced.
+[<ReactComponent>]
+let ResultOnceProbe (def: WorkerDef<int, int>, states: ResizeArray<WorkerResult<int> option>) =
+    let result, run = React.useWebWorkerResult def
+    let started = React.useRef false
+
+    React.useEffect (
+        (fun () ->
+            if not started.current then
+                started.current <- true
+                run 9
+        ),
+        [||]
+    )
+
+    states.Add result
+    Html.none
+
+/// Runs one request during the first render, before any effect, then switches the definition with a
+/// state update in the same render. React rerenders at once, so the passive effect only ever sees the
+/// second definition and the request stays queued for the first one.
+[<ReactComponent>]
+let ResultSwitchProbe
+    (first: WorkerDef<int, int>, second: WorkerDef<int, int>, states: ResizeArray<WorkerResult<int> option>)
+    =
+    let switched, setSwitched = React.useState false
+    let started = React.useRef false
+    let result, run = React.useWebWorkerResult (if switched then second else first)
+
+    if not started.current then
+        started.current <- true
+        run 20
+        setSwitched true
+
+    states.Add result
     Html.none
 
 describe
@@ -300,6 +380,368 @@ describe
                 expect(outcome).toBe "pending"
                 expect(unhandledRejections ()).toBe 0
             })
+
+        test
+            "a request sent through a replaced dispatch function is never posted, even if its definition comes back"
+            (fun () ->
+                installWorkerGlobal ()
+                let a, aCalls = definition "g1a"
+                let b, _ = definition "g1b"
+                let dispatches = ResizeArray<int -> JS.Promise<int>>()
+
+                let rendered = render (Probe(a, dispatches.Add))
+                let replaced = latest dispatches
+                act (fun () -> rendered.rerender (Probe(b, dispatches.Add)))
+
+                replaced 5 |> ignore
+
+                act (fun () -> rendered.rerender (Probe(a, dispatches.Add)))
+
+                expect(aCalls.Constructed.Value).toBe 2
+                expect(aCalls.Posted.Count).toBe 0
+                expect(aCalls.Handled.Value).toBe 0
+            )
+
+        test
+            "a dispatch function kept across a switch to another definition and back posts to the new worker"
+            (fun () ->
+                installWorkerGlobal ()
+                let a, aCalls = definition "g2a"
+                let b, _ = definition "g2b"
+                let dispatches = ResizeArray<int -> JS.Promise<int>>()
+
+                let rendered = render (Probe(a, dispatches.Add))
+                let kept = latest dispatches
+                act (fun () -> rendered.rerender (Probe(b, dispatches.Add)))
+                act (fun () -> rendered.rerender (Probe(a, dispatches.Add)))
+
+                kept 5 |> ignore
+
+                expect(aCalls.Constructed.Value).toBe 2
+                expect(aCalls.Posted.Count).toBe 1
+                expect(aCalls.PostedTo.[0]).toBe 2
+            )
+    )
+
+describe
+    "React.useWebWorkerResult"
+    (fun () ->
+        afterEach (fun () ->
+            cleanup ()
+            removeWorkerGlobal ()
+        )
+
+        test
+            "the state is none before the first run"
+            (fun () ->
+                installWorkerGlobal ()
+                let def, calls = definition "ra1"
+                let states = ResizeArray<WorkerResult<int> option>()
+                let runs = ResizeArray<int -> unit>()
+
+                render (ResultProbe(def, states, runs)) |> ignore
+
+                expect(shown (latest states)).toBe "none"
+                expect(calls.Posted.Count).toBe 0
+            )
+
+        testAsync
+            "a run gives loading and then the loaded result"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                let def, calls = definition "ra2"
+                let states = ResizeArray<WorkerResult<int> option>()
+                let runs = ResizeArray<int -> unit>()
+
+                render (ResultProbe(def, states, runs)) |> ignore
+
+                act (fun () -> (latest runs) 5)
+                expect(shown (latest states)).toBe "loading"
+                expect(calls.Posted.Count).toBe 1
+
+                let first: obj = calls.Posted.[0]
+
+                do!
+                    actAsync (fun () -> promise {
+                        calls.Answer (first?id) 10
+                        do! wait 0
+                    })
+
+                expect(shown (latest states)).toBe "loaded 10"
+            })
+
+        testAsync
+            "a second run gives reloading of the last result and then the new result"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                let def, calls = definition "ra3"
+                let states = ResizeArray<WorkerResult<int> option>()
+                let runs = ResizeArray<int -> unit>()
+
+                render (ResultProbe(def, states, runs)) |> ignore
+
+                act (fun () -> (latest runs) 5)
+                let first: obj = calls.Posted.[0]
+
+                do!
+                    actAsync (fun () -> promise {
+                        calls.Answer (first?id) 10
+                        do! wait 0
+                    })
+
+                expect(shown (latest states)).toBe "loaded 10"
+
+                act (fun () -> (latest runs) 7)
+                expect(shown (latest states)).toBe "reloading 10"
+                expect(calls.Posted.Count).toBe 2
+                let second: obj = calls.Posted.[1]
+
+                do!
+                    actAsync (fun () -> promise {
+                        calls.Answer (second?id) 14
+                        do! wait 0
+                    })
+
+                expect(shown (latest states)).toBe "loaded 14"
+            })
+
+        testAsync
+            "a rejecting handler gives failed and the next run gives loading, not reloading"
+            (fun () -> promise {
+                removeWorkerGlobal ()
+                let reject (_: int) : JS.Promise<int> = Promise.reject (exn "boom")
+                let def = Internal.defineWith None reject
+                let states = ResizeArray<WorkerResult<int> option>()
+                let runs = ResizeArray<int -> unit>()
+
+                render (ResultProbe(def, states, runs)) |> ignore
+
+                do!
+                    actAsync (fun () -> promise {
+                        (latest runs) 1
+                        do! wait 0
+                    })
+
+                expect(shown (latest states)).toBe "failed boom"
+
+                act (fun () -> (latest runs) 2)
+                expect(shown (latest states)).toBe "loading"
+            })
+
+        test
+            "run keeps its identity across rerenders with the same definition"
+            (fun () ->
+                installWorkerGlobal ()
+                let def, calls = definition "ra5"
+                let states = ResizeArray<WorkerResult<int> option>()
+                let runs = ResizeArray<int -> unit>()
+
+                let rendered = render (ResultProbe(def, states, runs))
+                rendered.rerender (ResultProbe(def, states, runs))
+                expect(runs.Count >= 2).toBe true
+                expect(LanguagePrimitives.PhysicalEquality runs.[0] runs.[runs.Count - 1]).toBe true
+                expect(calls.Constructed.Value).toBe 1
+            )
+
+        testAsync
+            "a burst of runs posts one request and then the newest one"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                let def, calls = definition "ra8"
+                let states = ResizeArray<WorkerResult<int> option>()
+                let runs = ResizeArray<int -> unit>()
+
+                render (ResultProbe(def, states, runs)) |> ignore
+
+                act (fun () ->
+                    (latest runs) 1
+                    (latest runs) 2
+                    (latest runs) 3
+                )
+
+                expect(calls.Posted.Count).toBe 1
+                let first: obj = calls.Posted.[0]
+                expect(first?req).toBe 1
+
+                do!
+                    actAsync (fun () -> promise {
+                        calls.Answer (first?id) 10
+                        do! wait 0
+                    })
+
+                // Request 3 replaced request 2 in the waiting slot.
+                expect(calls.Posted.Count).toBe 2
+                let second: obj = calls.Posted.[1]
+                expect(second?req).toBe 3
+                // latestOnly does not report the outcome of a request that had another waiting behind it.
+                expect(shown (latest states)).toBe "loading"
+
+                do!
+                    actAsync (fun () -> promise {
+                        calls.Answer (second?id) 30
+                        do! wait 0
+                    })
+
+                expect(shown (latest states)).toBe "loaded 30"
+            })
+
+        testAsync
+            "a stale main-thread result from the replaced definition does not overwrite the new state"
+            (fun () -> promise {
+                removeWorkerGlobal ()
+                let release: (int -> unit) ref = ref ignore
+
+                let slow (_: int) : JS.Promise<int> =
+                    Promise.create (fun resolve _ -> release.Value <- resolve)
+
+                let first = Internal.defineWith None slow
+                let second = Internal.defineWith None (fun (x: int) -> Promise.lift (x + 1000))
+                let states = ResizeArray<WorkerResult<int> option>()
+                let runs = ResizeArray<int -> unit>()
+
+                let rendered = render (ResultProbe(first, states, runs))
+                act (fun () -> (latest runs) 1)
+                expect(shown (latest states)).toBe "loading"
+
+                // The rerender terminates the first client, but its handler already runs and is not
+                // cancelled.
+                rendered.rerender (ResultProbe(second, states, runs))
+                act (fun () -> (latest runs) 2)
+
+                do! actAsync (fun () -> promise { do! wait 0 })
+
+                expect(shown (latest states)).toBe "loaded 1002"
+
+                // The stale outcome arrives as Ok, so isTerminated is false and the per-sender active flag
+                // is the only thing that suppresses it.
+                do!
+                    actAsync (fun () -> promise {
+                        release.Value 99
+                        do! wait 0
+                    })
+
+                expect(shown (latest states)).toBe "loaded 1002"
+            })
+
+        testAsync
+            "a request queued for a definition that was replaced leaves the state at none"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                countUnhandledRejections ()
+                let first, firstCalls = definition "ra7a"
+                let second, secondCalls = definition "ra7b"
+                let states = ResizeArray<WorkerResult<int> option>()
+
+                render (ResultSwitchProbe(first, second, states)) |> ignore
+
+                expect(firstCalls.Constructed.Value).toBe 0
+                expect(secondCalls.Constructed.Value).toBe 1
+                expect(firstCalls.Posted.Count).toBe 0
+                expect(secondCalls.Posted.Count).toBe 0
+                // The run went through the sender of the first definition. The hook replaced that sender,
+                // so the Loading it wrote does not show.
+                expect(shown (latest states)).toBe "none"
+                do! wait 20
+                // The core rejects that queued entry with the termination error and the result hook
+                // ignores it, so the state never becomes "failed".
+                expect(shown (latest states)).toBe "none"
+                expect(unhandledRejections ()).toBe 0
+            })
+
+        testAsync
+            "a definition changed while a request runs returns the state to the last loaded value"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                let first, firstCalls = definition "ra9a"
+                let second, secondCalls = definition "ra9b"
+                let states = ResizeArray<WorkerResult<int> option>()
+                let runs = ResizeArray<int -> unit>()
+
+                let rendered = render (ResultProbe(first, states, runs))
+                act (fun () -> (latest runs) 5)
+                let request: obj = firstCalls.Posted.[0]
+
+                do!
+                    actAsync (fun () -> promise {
+                        firstCalls.Answer (request?id) 10
+                        do! wait 0
+                    })
+
+                expect(shown (latest states)).toBe "loaded 10"
+
+                act (fun () -> (latest runs) 7)
+                expect(shown (latest states)).toBe "reloading 10"
+
+                rendered.rerender (ResultProbe(second, states, runs))
+                do! actAsync (fun () -> promise { do! wait 0 })
+
+                expect(shown (latest states)).toBe "loaded 10"
+                expect(secondCalls.Posted.Count).toBe 0
+            })
+
+        testAsync
+            "the result keeps its identity across renders after a definition change during a request"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                let first, firstCalls = definition "ra11a"
+                let second, _ = definition "ra11b"
+                let states = ResizeArray<WorkerResult<int> option>()
+                let runs = ResizeArray<int -> unit>()
+
+                let rendered = render (ResultProbe(first, states, runs))
+                act (fun () -> (latest runs) 5)
+                let request: obj = firstCalls.Posted.[0]
+
+                do!
+                    actAsync (fun () -> promise {
+                        firstCalls.Answer (request?id) 10
+                        do! wait 0
+                    })
+
+                expect(shown (latest states)).toBe "loaded 10"
+
+                act (fun () -> (latest runs) 7)
+                rendered.rerender (ResultProbe(second, states, runs))
+                do! actAsync (fun () -> promise { do! wait 0 })
+                rendered.rerender (ResultProbe(second, states, runs))
+
+                expect(shown (latest states)).toBe "loaded 10"
+                expect(LanguagePrimitives.PhysicalEquality (latest states) states.[states.Count - 2]).toBe true
+            })
+
+        testAsync
+            "a run function kept from a replaced definition does not show a request in progress"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                let first, firstCalls = definition "ra10a"
+                let second, secondCalls = definition "ra10b"
+                let states = ResizeArray<WorkerResult<int> option>()
+                let runs = ResizeArray<int -> unit>()
+
+                let rendered = render (ResultProbe(first, states, runs))
+                let kept = latest runs
+                rendered.rerender (ResultProbe(second, states, runs))
+                act (fun () -> (latest runs) 5)
+                let request: obj = secondCalls.Posted.[0]
+
+                do!
+                    actAsync (fun () -> promise {
+                        secondCalls.Answer (request?id) 10
+                        do! wait 0
+                    })
+
+                expect(shown (latest states)).toBe "loaded 10"
+
+                do!
+                    actAsync (fun () -> promise {
+                        kept 7
+                        do! wait 0
+                    })
+
+                expect(shown (latest states)).toBe "loaded 10"
+                expect(firstCalls.Posted.Count).toBe 0
+                expect(secondCalls.Posted.Count).toBe 1
+            })
     )
 
 describe
@@ -342,6 +784,57 @@ describe
                 let! outcome = outcomeWithin results.[0] 50
                 do! wait 20
                 expect(outcome).toBe "pending"
+                expect(unhandledRejections ()).toBe 0
+            })
+
+        testAsync
+            "under StrictMode a run from a mount effect reaches a loaded state"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                countUnhandledRejections ()
+                let def, calls = definition "sm3"
+                let states = ResizeArray<WorkerResult<int> option>()
+
+                render (strictMode (ResultMountProbe(def, states))) |> ignore
+
+                expect(calls.Constructed.Value).toBe 2
+                expect(calls.Terminated.Value).toBe 1
+                // latestOnly posts the request of the second mount once the cancelled first one has settled.
+                do! wait 0
+                expect(calls.Posted.Count).toBe 2
+                expect(calls.PostedTo.[0]).toBe 1
+                expect(calls.PostedTo.[1]).toBe 2
+                let second: obj = calls.Posted.[1]
+
+                do!
+                    actAsync (fun () -> promise {
+                        calls.Answer (second?id) 14
+                        do! wait 0
+                    })
+
+                expect(shown (latest states)).toBe "loaded 14"
+                expect(unhandledRejections ()).toBe 0
+            })
+
+        testAsync
+            "under StrictMode a guarded single run stays loading and does not fail"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                countUnhandledRejections ()
+                let def, calls = definition "sm4"
+                let states = ResizeArray<WorkerResult<int> option>()
+
+                render (strictMode (ResultOnceProbe(def, states))) |> ignore
+
+                expect(calls.Constructed.Value).toBe 2
+                expect(calls.Terminated.Value).toBe 1
+                expect(calls.Posted.Count).toBe 1
+                expect(shown (latest states)).toBe "loading"
+                do! wait 20
+                // The first mount's client is terminated and nothing is waiting in the coalescer, so the
+                // termination error does reach onSettled. Only the terminated arm keeps it out of the
+                // state, which must never become "failed".
+                expect(shown (latest states)).toBe "loading"
                 expect(unhandledRejections ()).toBe 0
             })
     )

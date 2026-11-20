@@ -2,7 +2,7 @@
 title: Search a large list while the user types
 sidebar_position: 2
 slug: search-while-typing
-description: Filter 200,000 product names in a worker on every keystroke and show only the answer to the newest request.
+description: Filter 200,000 product names in a worker on every keystroke. The hook sends one request at a time and shows only the newest answer.
 ---
 
 import ComponentRender from '@site/src/components/ComponentRender';
@@ -10,7 +10,7 @@ import {SearchDemo} from '@site/examples/fableoutput/Search/Demo.jsx';
 import workerSource from '!!raw-loader!@site/examples/Search/Products.worker.fs';
 import demoSource from '!!raw-loader!@site/examples/Search/Demo.fs';
 
-A text box filters a list of 200,000 product names. Each keystroke sends the text to a worker, which answers with the first ten matches and the number of matches. The list exists only inside the worker.
+A text box filters a list of 200,000 product names. The component asks for a search on every keystroke, and the hook sends one request at a time to a worker, which answers with the first ten matches and the number of matches. The list exists only inside the worker.
 
 <ComponentRender
   code={[
@@ -24,11 +24,11 @@ A text box filters a list of 200,000 product names. Each keystroke sends the tex
 ## How it works
 
 * The worker builds the names from their index in a `lazy` value, on its first request. The page never builds, receives or clones the list. A request holds the query text and two numbers, and the answer holds ten names and a few numbers.
-* The component sends a request on every change of the text. It takes the next number from a ref before it dispatches, and shows the answer only if that number is still the newest when the answer arrives. Any other answer is dropped and counted.
-* One worker runs a synchronous handler for one request at a time and answers in request order. An answer is stale when a newer keystroke arrived before it came back, which fast typing causes. A handler that awaits, a main-thread fallback or several workers can also answer out of order. The checkbox makes the handler wait a random time before it replies, so answers overtake each other and the dropped counter rises.
-* The check hides stale answers. It does not stop the work for them. [Cancel a job](/recipes/cancel) shows how to stop a job.
-* [`Signal.WebWorker.map`](/recipes/ripple-component) of Fable.Ripple keeps a generation counter like this one and drops the results of overtaken requests, so a signal of the query text needs no check of its own.
-* Ripple readers can use [`Signal.WebWorker.mapLatest`](/api/fable-ripple-webworker#signalwebworkermaplatest), which keeps one request at the worker and replaces a waiting one with the newest input. Feliz readers can wrap their own dispatch in [`WebWorker.latestOnly`](/api/fable-webworker#latestonly). While a request is still running when the next keystroke arrives, both send fewer requests than there are keystrokes, so the number of worker posts and the number of keystrokes differ. A handler that finishes between keystrokes receives every one. This demo posts on every keystroke and does not use either.
+* The component calls `run` on every change of the text. The hook keeps one request at the worker, and a newer request replaces the one waiting.
+* The checkbox makes the handler wait a random time before it replies. More keystrokes then land in the waiting slot, so fewer requests reach the worker. The answers still arrive in order.
+* A replaced request is never posted, so its work never starts. A request that is already at the worker still runs to completion. [Cancel a job](/recipes/cancel) shows how to stop a job.
+* [`Signal.WebWorker.map`](/recipes/ripple-component) of Fable.Ripple keeps a generation counter and drops the results of overtaken requests, so a signal of the query text needs no check of its own.
+* This demo uses [`React.useWebWorkerResult`](/api/feliz-usewebworker#reactusewebworkerresult). In Ripple, [`Signal.WebWorker.mapLatest`](/api/fable-ripple-webworker#signalwebworkermaplatest) coalesces the same way. The demo shows how many searches the component asked for and how many the worker computed, which is fewer when typing outruns it.
 
 ## Watch out
 

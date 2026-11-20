@@ -2,6 +2,7 @@ module Search.Demo
 
 open Fable.Core
 open Feliz
+open Fable.WebWorker
 open Search
 
 [<Emit("Math.floor(Math.random() * 400)")>]
@@ -9,36 +10,22 @@ let private randomDelay () : int = jsNative
 
 [<ReactComponent>]
 let SearchDemo () =
-    let dispatch = React.useWebWorker Products.Worker
+    let answer, search = React.useWebWorkerResult Products.Worker
     let query, setQuery = React.useState ""
     let slow, setSlow = React.useState false
-    let answer, setAnswer = React.useState None
-    let sent, setSent = React.useStateWithUpdater 0
-    let dropped, setDropped = React.useStateWithUpdater 0
-    // The number of the newest request. An answer is current only while its own number is still the newest.
-    let newest = React.useRef 0
+    let asked, setAsked = React.useStateWithUpdater 0
 
-    let search (text: string) (slow: bool) =
-        newest.current <- newest.current + 1
-        let mine = newest.current
-        setSent (fun n -> n + 1)
+    // Counts the searches the component asked for. The worker may compute fewer of them.
+    let ask (text: string) (slow: bool) =
+        setAsked (fun n -> n + 1)
 
-        promise {
-            let! reply =
-                dispatch {|
-                    query = text
-                    limit = 10
-                    delayMs = (if slow then randomDelay () else 0)
-                |}
+        search {|
+            query = text
+            limit = 10
+            delayMs = (if slow then randomDelay () else 0)
+        |}
 
-            if mine = newest.current then
-                setAnswer (Some reply)
-            else
-                setDropped (fun n -> n + 1)
-        }
-        |> Promise.start
-
-    React.useEffect ((fun () -> search "" false), [||])
+    React.useEffect ((fun () -> ask "" false), [||])
 
     Html.div [
         Html.div [
@@ -56,7 +43,7 @@ let SearchDemo () =
                     prop.style [ style.minWidth 240 ]
                     prop.onChange (fun (text: string) ->
                         setQuery text
-                        search text slow
+                        ask text slow
                     )
                 ]
                 Html.label [
@@ -65,26 +52,35 @@ let SearchDemo () =
                         prop.isChecked slow
                         prop.onChange (fun (checked': bool) -> setSlow checked')
                     ]
-                    Html.text " Delay each answer by 0 to 400 ms"
+                    Html.text " Delay each answer by 0 to 400 ms, so more keystrokes wait in the queue"
                 ]
             ]
         ]
         Html.p [
             prop.text (
                 match answer with
-                | Some a ->
+                | Some(WorkerResult.Loaded a)
+                | Some(WorkerResult.Reloading a) ->
                     $"{a.total} of 200000 products match \"{a.query}\". The first {a.matches.Length} are listed. The worker searched in {System.Math.Round(a.ms, 1)} ms. The handler ran in a worker: {a.inWorker}."
+                | Some(WorkerResult.Failed message) -> $"The worker failed: {message}"
+                | Some WorkerResult.Loading
                 | None -> "Loading the list in the worker..."
             )
         ]
         Html.ul [
             match answer with
-            | Some a ->
+            | Some(WorkerResult.Loaded a)
+            | Some(WorkerResult.Reloading a) ->
                 for name in a.matches do
                     Html.li [ prop.key name; prop.text name ]
-            | None -> ()
+            | _ -> ()
         ]
         Html.p [
-            prop.text $"Requests sent: {sent}. Answers dropped as stale: {dropped}."
+            match answer with
+            | Some(WorkerResult.Loaded a)
+            | Some(WorkerResult.Reloading a) ->
+                prop.text
+                    $"The component asked for {asked} searches and the worker computed {a.handled}. A newer request replaces the one waiting, so the worker computes fewer when typing outruns it."
+            | _ -> prop.text $"The component asked for {asked} searches."
         ]
     ]

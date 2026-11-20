@@ -27,9 +27,20 @@ A component needs a worker for as long as it is on the screen and no longer. The
 * `HookDemo` picks between the module-level values `Toggle.Double` and `Toggle.Square` with an `if`, so the worker survives rerenders and changes only on a switch.
 * `dispatch` is memoized on `def`. The counter under the buttons reads 1 after the mount, stays there after Rerender, and grows by one with each switch. It is safe in the dependency array of your own effects.
 * A request sent before the effect has started the worker for the current `def` is queued and posted once the effect runs. It can come from render, from a layout effect of the first render, or from a child's effect, which React runs before its parent's. A request queued for a `def` that was replaced before its effect ran is dropped and never settles.
-* `Terminate` rejects the requests that are still pending. The function the hook returns swallows that one rejection, so a `Promise.iter` that sets state never runs for a component that unmounted first. Other errors still reject.
+* `Terminate` cancels the requests the worker still holds. Their promises never settle, so a `Promise.iter` that sets state does not run for them. Other errors still reject. A request whose handler already runs on the main thread, as every request does without a `Worker` global or after a fallback, settles normally, so its `Promise.iter` does run.
+
+## When the component shows one result
+
+[`React.useWebWorkerResult`](/api/feliz-usewebworker#reactusewebworkerresult) takes the same definition and returns the state of the latest request with a `run` function. It runs one request at a time, and a newer request replaces the one waiting.
+
+```fsharp
+let result, run = React.useWebWorkerResult Toggle.Double
+React.useEffect ((fun () -> run value), [| box value |])
+```
+
+Use it when the component shows the answer to the newest request, as the [search recipe](/recipes/search-while-typing) does, and `React.useWebWorker` when the caller needs the promise of every request.
 
 ## Watch out
 
 * A definition created during render is a new value on every render and starts a new worker each time. Keep definitions at module level ([`React.useWebWorker`](/api/feliz-usewebworker)).
-* The hook returns only the `dispatch` function and gives no access to the client. When you need `Terminate` or `InWorker`, or a variable number of clients (a hook cannot run in a loop), call `WebWorker.start` from an event handler or an effect and terminate the client yourself, as the [error cases](/recipes/errors) and [several workers](/recipes/several-workers) do.
+* Neither hook gives access to the client. When you need `Terminate` or `InWorker`, or a variable number of clients (a hook cannot run in a loop), call `WebWorker.start` from an event handler or an effect and terminate the client yourself, as the [error cases](/recipes/errors) and [several workers](/recipes/several-workers) do.

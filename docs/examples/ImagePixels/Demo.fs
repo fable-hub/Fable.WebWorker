@@ -3,6 +3,7 @@ module ImagePixels.Demo
 open Fable.Core
 open Fable.Core.JsInterop
 open Feliz
+open Fable.WebWorker
 open Browser.Types
 open ImagePixels
 
@@ -44,7 +45,7 @@ let private drawScene (ctx: CanvasRenderingContext2D) =
 
 [<ReactComponent>]
 let ImageDemo () =
-    let dispatch = React.useWebWorker Filters.Worker
+    let result, filter = React.useWebWorkerResult Filters.Worker
     let sourceRef = React.useElementRef ()
     let resultRef = React.useElementRef ()
     let original = React.useRef (None: ImageData option)
@@ -52,7 +53,7 @@ let ImageDemo () =
     let gray, setGray = React.useState true
     let radius, setRadius = React.useState 6
     let timing, setTiming = React.useState None
-    let newest = React.useRef 0
+    let started = React.useRef 0.
 
     let context (ref: IRefValue<HTMLElement option>) =
         (ref.current.Value :?> HTMLCanvasElement).getContext_2d()
@@ -68,29 +69,31 @@ let ImageDemo () =
         [||]
     )
 
-    // Sends the original pixels to the worker after every change and draws the answer if it is the newest.
+    // Sends the original pixels to the worker after every change. A newer change replaces one still waiting.
     React.useEffect (
         (fun () ->
             if ready then
-                newest.current <- newest.current + 1
-                let mine = newest.current
-                let started = now ()
+                started.current <- now ()
 
-                promise {
-                    let! reply =
-                        dispatch {|
-                            image = original.current.Value
-                            gray = gray
-                            radius = radius
-                        |}
-
-                    if mine = newest.current then
-                        (context resultRef).putImageData(reply.image, 0., 0.)
-                        setTiming (Some(int (now () - started), int reply.ms, reply.inWorker))
-                }
-                |> Promise.start
+                filter {|
+                    image = original.current.Value
+                    gray = gray
+                    radius = radius
+                |}
         ),
         [| box ready; box gray; box radius |]
+    )
+
+    // Draws the filtered image when the worker answers.
+    React.useEffect (
+        (fun () ->
+            match result with
+            | Some(WorkerResult.Loaded reply) ->
+                (context resultRef).putImageData(reply.image, 0., 0.)
+                setTiming (Some(int (now () - started.current), int reply.ms, reply.inWorker))
+            | _ -> ()
+        ),
+        [| box result |]
     )
 
     let canvas (ref: IRefValue<HTMLElement option>) (label: string) =
@@ -140,7 +143,7 @@ let ImageDemo () =
             prop.text (
                 match timing with
                 | Some(roundTrip, filterMs, inWorker) ->
-                    $"Round trip including the copies and putImageData: {roundTrip} ms. Filter in the worker: {filterMs} ms. The handler ran in a worker: {inWorker}."
+                    $"From the change to the drawn image, including any wait in the queue: {roundTrip} ms. Filter in the worker: {filterMs} ms. The handler ran in a worker: {inWorker}."
                 | None -> "Drawing the image..."
             )
         ]
