@@ -92,7 +92,7 @@ let definition (id: string) : WorkerDef<int, int> * Calls =
 /// Hands the dispatch function of every render to the test.
 [<ReactComponent>]
 let Probe (def: WorkerDef<int, int>, capture: (int -> JS.Promise<int>) -> unit) =
-    let _, dispatch = React.useWebWorker def
+    let dispatch = React.useWebWorker def
     capture dispatch
     Html.none
 
@@ -100,7 +100,7 @@ let Probe (def: WorkerDef<int, int>, capture: (int -> JS.Promise<int>) -> unit) 
 [<ReactComponent>]
 let EarlyProbe (def: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
     let started = React.useRef false
-    let _, dispatch = React.useWebWorker def
+    let dispatch = React.useWebWorker def
 
     if not started.current then
         started.current <- true
@@ -112,7 +112,7 @@ let EarlyProbe (def: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
 /// rerender runs before the passive effect cleanup of the previous definition.
 [<ReactComponent>]
 let LayoutProbe (def: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
-    let _, dispatch = React.useWebWorker def
+    let dispatch = React.useWebWorker def
     React.useLayoutEffect ((fun () -> capture (dispatch 21)), [| box dispatch |])
     Html.none
 
@@ -122,7 +122,7 @@ let LayoutProbe (def: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
 let SwitchingProbe (first: WorkerDef<int, int>, second: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
     let switched, setSwitched = React.useState false
     let started = React.useRef false
-    let _, dispatch = React.useWebWorker (if switched then second else first)
+    let dispatch = React.useWebWorker (if switched then second else first)
 
     if not started.current then
         started.current <- true
@@ -139,7 +139,7 @@ let Child (dispatch: int -> JS.Promise<int>, capture: JS.Promise<int> -> unit) =
 
 [<ReactComponent>]
 let ParentProbe (def: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
-    let _, dispatch = React.useWebWorker def
+    let dispatch = React.useWebWorker def
     Child(dispatch, capture)
 
 describe

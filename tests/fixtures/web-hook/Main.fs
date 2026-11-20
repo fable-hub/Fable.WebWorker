@@ -26,7 +26,7 @@ let ChildRequester (dispatch: int -> JS.Promise<AppWorker.Reply>) =
 /// Starts the worker of the definition, sends one request for it and records the reply under the tag.
 [<ReactComponent>]
 let Requester (def: WorkerDef<int, AppWorker.Reply>) =
-    let _, dispatch = React.useWebWorker def
+    let dispatch = React.useWebWorker def
 
     React.useEffect (
         (fun () ->

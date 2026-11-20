@@ -6,7 +6,7 @@ open SharedCode
 
 [<ReactComponent>]
 let SharedCodeDemo () =
-    let _, dispatch = React.useWebWorker Stats.Worker
+    let dispatch = React.useWebWorker Stats.Worker
     let samples, setSamples = React.useState 100000
     let result, setResult = React.useState "Press the button."
 

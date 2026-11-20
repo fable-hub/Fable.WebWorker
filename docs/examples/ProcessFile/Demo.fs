@@ -17,7 +17,7 @@ let private sampleFile () =
 
 [<ReactComponent>]
 let FileDemo () =
-    let _, dispatch = React.useWebWorker Summarize.Worker
+    let dispatch = React.useWebWorker Summarize.Worker
     let busy, setBusy = React.useState false
     let summary, setSummary = React.useState None
     let failure, setFailure = React.useState ""

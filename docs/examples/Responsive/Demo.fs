@@ -50,8 +50,8 @@ let FrameCounter () =
 
 [<ReactComponent>]
 let PrimesDemo () =
-    let _, dispatchWorker = React.useWebWorker Primes.Worker
-    let _, dispatchMainThread = React.useWebWorker mainThreadPrimes
+    let dispatchWorker = React.useWebWorker Primes.Worker
+    let dispatchMainThread = React.useWebWorker mainThreadPrimes
     let limit, setLimit = React.useState 5000000
     let busy, setBusy = React.useState false
     let run, setRun = React.useState (None: Run option)

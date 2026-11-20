@@ -9,7 +9,7 @@ let private randomDelay () : int = jsNative
 
 [<ReactComponent>]
 let SearchDemo () =
-    let _, dispatch = React.useWebWorker Products.Worker
+    let dispatch = React.useWebWorker Products.Worker
     let query, setQuery = React.useState ""
     let slow, setSlow = React.useState false
     let answer, setAnswer = React.useState None

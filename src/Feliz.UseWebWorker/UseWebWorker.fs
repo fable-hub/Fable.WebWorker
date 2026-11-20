@@ -18,8 +18,8 @@ module UseWebWorker =
 
     type React with
 
-        /// Starts the worker of a definition while the component is mounted and returns the definition
-        /// together with a function that sends one request.
+        /// Starts the worker of a definition while the component is mounted and returns a function that
+        /// sends one request.
         ///
         /// Pass a module-level value such as `Primes.Worker`. A definition that is created during
         /// rendering is a new value on every render and starts a new worker each time.
@@ -36,7 +36,7 @@ module UseWebWorker =
         /// continuations that await them: the code after let! r = dispatch req never runs and never fails.
         /// Any other result or error still settles the promise.
         [<Hook>]
-        static member useWebWorker(def: WorkerDef<'Req, 'Res>) : WorkerDef<'Req, 'Res> * ('Req -> JS.Promise<'Res>) =
+        static member useWebWorker(def: WorkerDef<'Req, 'Res>) : 'Req -> JS.Promise<'Res> =
             let clientRef =
                 React.useRef<(WorkerDef<'Req, 'Res> * WorkerClient<'Req, 'Res>) option> None
 
@@ -108,4 +108,4 @@ module UseWebWorker =
                     [| box def |]
                 )
 
-            def, dispatch
+            dispatch

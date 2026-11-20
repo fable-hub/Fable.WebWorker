@@ -230,8 +230,8 @@ let firstReply () = promise {
 [<ReactComponent>]
 let ResponsivenessPanel () =
     let run = useLimitRun ()
-    let _, dispatchWorker = React.useWebWorker Primes.Worker
-    let _, dispatchMainThread = React.useWebWorker mainThreadPrimes
+    let dispatchWorker = React.useWebWorker Primes.Worker
+    let dispatchMainThread = React.useWebWorker mainThreadPrimes
 
     panel
         "A. Responsiveness"
@@ -422,7 +422,7 @@ type ToggleDef = WorkerDef<int, {| value: int; inWorker: bool |}>
 
 [<ReactComponent>]
 let HookRunner (name: string, def: ToggleDef) =
-    let _, dispatch = React.useWebWorker def
+    let dispatch = React.useWebWorker def
     let reply, setReply = React.useState "No request yet."
 
     Html.div [

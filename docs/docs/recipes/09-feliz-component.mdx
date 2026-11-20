@@ -32,4 +32,4 @@ A component needs a worker for as long as it is on the screen and no longer. The
 ## Watch out
 
 * A definition created during render is a new value on every render and starts a new worker each time. Keep definitions at module level ([`React.useWebWorker`](/api/feliz-usewebworker)).
-* The hook returns the definition and `dispatch`, not the client. When you need `Terminate` or `InWorker`, or a variable number of clients (a hook cannot run in a loop), call `WebWorker.start` from an event handler or an effect and terminate the client yourself, as the [error cases](/recipes/errors) and [several workers](/recipes/several-workers) do.
+* The hook returns only the `dispatch` function and gives no access to the client. When you need `Terminate` or `InWorker`, or a variable number of clients (a hook cannot run in a loop), call `WebWorker.start` from an event handler or an effect and terminate the client yourself, as the [error cases](/recipes/errors) and [several workers](/recipes/several-workers) do.

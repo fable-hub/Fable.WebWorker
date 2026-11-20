@@ -119,6 +119,6 @@ let view (model: Model) (dispatch: Msg -> unit) =
 /// The worker starts with the component and terminates when it unmounts.
 [<ReactComponent>]
 let ElmishDemo () =
-    let _, post = React.useWebWorker TextStats.Worker
+    let post = React.useWebWorker TextStats.Worker
     let model, dispatch = React.useElmish (init, update post, [||])
     view model dispatch

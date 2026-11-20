@@ -9,7 +9,7 @@ type ToggleDef = WorkerDef<int, {| value: int; inWorker: bool |}>
 /// Starts the worker of the definition it gets. The parent mounts it, unmounts it and swaps the definition.
 [<ReactComponent>]
 let Runner (name: string, def: ToggleDef) =
-    let _, dispatch = React.useWebWorker def
+    let dispatch = React.useWebWorker def
     let reply, setReply = React.useState "No request yet."
     let rerenders, setRerenders = React.useState 0
     let dispatchChanges, setDispatchChanges = React.useStateWithUpdater 0

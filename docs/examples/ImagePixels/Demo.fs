@@ -44,7 +44,7 @@ let private drawScene (ctx: CanvasRenderingContext2D) =
 
 [<ReactComponent>]
 let ImageDemo () =
-    let _, dispatch = React.useWebWorker Filters.Worker
+    let dispatch = React.useWebWorker Filters.Worker
     let sourceRef = React.useElementRef ()
     let resultRef = React.useElementRef ()
     let original = React.useRef (None: ImageData option)

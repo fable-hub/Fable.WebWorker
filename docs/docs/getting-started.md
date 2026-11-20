@@ -93,7 +93,7 @@ In a Feliz component, `React.useWebWorker` starts the worker with the component 
 
 ```fsharp
 // open Feliz
-let _, dispatch = React.useWebWorker Primes.Worker
+let dispatch = React.useWebWorker Primes.Worker
 
 // open Fable.Ripple.WebWorker, where limit is a Signal<int> or a Var<int>
 let primes = limit |> Signal.WebWorker.map Primes.Worker

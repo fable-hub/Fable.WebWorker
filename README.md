@@ -34,7 +34,7 @@ let client = WebWorker.start Primes.Worker
 client.Dispatch 10000000 |> Promise.iter (printfn "%d primes")
 
 // or in a Feliz component (open Feliz)
-let _, dispatch = React.useWebWorker Primes.Worker
+let dispatch = React.useWebWorker Primes.Worker
 
 // or in a Fable.Ripple component (open Fable.Ripple.WebWorker), where limit is a Signal<int> or a Var<int>
 let primes = limit |> Signal.WebWorker.map Primes.Worker

@@ -11,7 +11,7 @@ let private now () : float = jsNative
 
 [<ReactComponent>]
 let ProgressDemo () =
-    let _, dispatch = React.useWebWorker Chunk.Worker
+    let dispatch = React.useWebWorker Chunk.Worker
     let chunks, setChunks = React.useState 50
     let busy, setBusy = React.useState false
     let finished, setFinished = React.useState 0

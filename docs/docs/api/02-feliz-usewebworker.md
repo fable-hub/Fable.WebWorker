@@ -12,10 +12,10 @@ Namespace `Feliz`. The module `UseWebWorker` is auto-opened and adds one member 
 ```fsharp
 [<Hook>]
 static member useWebWorker:
-    def: WorkerDef<'Req, 'Res> -> WorkerDef<'Req, 'Res> * ('Req -> JS.Promise<'Res>)
+    def: WorkerDef<'Req, 'Res> -> ('Req -> JS.Promise<'Res>)
 ```
 
-Starts the worker of a definition while the component is mounted and returns the definition together with a function that sends one request. The effect that starts the client is keyed on `def`, and it terminates the client when the component unmounts or `def` changes. The runtime rejects the requests that are pending at that moment and the function the hook returns swallows that one rejection, so the caller's promise stays unsettled. Any other error from a request in flight at that moment still reaches the caller.
+Starts the worker of a definition while the component is mounted and returns a function that sends one request. The effect that starts the client is keyed on `def`, and it terminates the client when the component unmounts or `def` changes. That rejects the requests pending at the worker, and the function the hook returns swallows this one rejection. Any other error still reaches the caller.
 
 The promise of such a request stays unsettled for the life of the page and holds the continuation that awaits it: the code after `let! r = dispatch req` never runs and never fails.
 
