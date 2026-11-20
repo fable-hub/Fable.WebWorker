@@ -25,7 +25,7 @@ A button starts a computation that takes a second or more, and the page must kee
 
 * `Primes.Worker` is a module-level `WebWorker.define` in a `*.worker.fs` file. The compiler plugin adds the worker URL, so no code names the file.
 * `React.useWebWorker` starts the worker when the component mounts, so a click finds it loaded. A request sent right after a start waits until the worker script has loaded.
-* `{ Primes.Worker with Ctor = None }` runs the same handler on the main thread ([force the main thread](/recipes/testing#force-the-main-thread)), so a second hook gives the main-thread count.
+* `{ Primes.Worker with Ctor = None }` runs the same handler on the main thread ([force the main thread](/recipes/testing#force-the-main-thread)), so a second hook gives the main-thread count. That timing includes the structured clone of the request and the result.
 * The reply carries `WebWorker.isWorkerScope ()`, which is true in the worker and false on the main thread.
 * The frame counter counts `requestAnimationFrame` callbacks. The main-thread count blocks them for its whole run. The demo waits for one paint before it starts, so the status text shows first.
 

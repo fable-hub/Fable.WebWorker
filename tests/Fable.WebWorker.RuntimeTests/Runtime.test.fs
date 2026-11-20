@@ -17,6 +17,25 @@ let unprintable () : obj = jsNative
 [<Emit("new Error($0)")>]
 let newError (message: string) : obj = jsNative
 
+[<Emit("(Object.getPrototypeOf($0) === Object.prototype)")>]
+let hasPlainPrototype (x: obj) : bool = jsNative
+
+[<Emit("($0 === $1)")>]
+let same (a: obj) (b: obj) : bool = jsNative
+
+[<Emit("($0 === undefined)")>]
+let isUndefined (x: obj) : bool = jsNative
+
+[<Emit("($0.constructor === Error)")>]
+let isPlainError (x: obj) : bool = jsNative
+
+[<Emit("(() => { class Custom extends Error { constructor(m) { super(m); this.name = 'Custom'; this.extra = 42 } } return new Custom($0) })()")>]
+let customError (message: string) : exn = jsNative
+
+/// The value a promise rejects with, or null when it resolves.
+let rejection (p: JS.Promise<'a>) : JS.Promise<obj> =
+    p |> Promise.map (fun _ -> null) |> Promise.catch (fun e -> box e)
+
 /// A function that carries the properties the compiler plugin puts on a constructor.
 let tagged (id: string) (file: string) (moduleUrl: string) (dev: bool) (created: int ref) : unit -> WorkerInstance =
     let ctor () =
@@ -573,5 +592,127 @@ describe
                 expect(contains error.mock.calls.[0].[0] "wu-4").toBe true
                 expect(contains error.mock.calls.[0].[0] "noHandler").toBe true
                 expect(f.Terminated.Value).toBe 1
+            })
+
+        testAsync
+            "the main-thread path hands the handler a copy of the request"
+            (fun () -> promise {
+                silence "warn" |> ignore
+
+                let handle (x: obj) : JS.Promise<obj> =
+                    x?count <- 99
+                    Promise.lift (box 0)
+
+                let client = WebWorker.start (Internal.defineWith None handle)
+                let request = createObj [ "count" ==> 1 ]
+                let! _ = client.Dispatch request
+                expect((request?count: int)).toBe 1
+            })
+
+        testAsync
+            "the main-thread path returns a copy of the result"
+            (fun () -> promise {
+                silence "warn" |> ignore
+                let shared = createObj [ "n" ==> 1 ]
+
+                let client =
+                    WebWorker.start (Internal.defineWith None (fun (_: int) -> Promise.lift shared))
+
+                let! result = client.Dispatch 0
+                expect(same result shared).toBe false
+                expect((result?n: int)).toBe 1
+            })
+
+        testAsync
+            "an F# list loses its prototype on the main-thread path as in the worker"
+            (fun () -> promise {
+                silence "warn" |> ignore
+                let received = ref (box 0)
+
+                let handle (x: int list) : JS.Promise<int> =
+                    received.Value <- box x
+                    Promise.lift 0
+
+                let client = WebWorker.start (Internal.defineWith None handle)
+                let! _ = client.Dispatch [ 1; 2 ]
+                expect(hasPlainPrototype received.Value).toBe true
+            })
+
+        testAsync
+            "a request that cannot be cloned rejects on the main-thread path"
+            (fun () -> promise {
+                silence "warn" |> ignore
+
+                let client =
+                    WebWorker.start (Internal.defineWith None (fun (x: obj) -> Promise.lift x))
+
+                let! e = rejection (client.Dispatch(createObj [ "f" ==> (fun () -> 1) ]))
+                expect((e?name: string)).toBe "DataCloneError"
+            })
+
+        testAsync
+            "a handler that throws a custom error gives a fresh plain Error with the message"
+            (fun () -> promise {
+                silence "warn" |> ignore
+                let handle (_: int) : JS.Promise<int> = raise (customError "custom boom")
+                let client = WebWorker.start (Internal.defineWith None handle)
+                let! e = rejection (client.Dispatch 1)
+                expect((e?message: string)).toBe "custom boom"
+                expect(isPlainError e).toBe true
+                expect(isUndefined e?extra).toBe true
+            })
+
+        testAsync
+            "a handler promise that rejects with a custom error gives a fresh plain Error with the message"
+            (fun () -> promise {
+                silence "warn" |> ignore
+
+                let handle (_: int) : JS.Promise<int> =
+                    Promise.reject (customError "late boom")
+
+                let client = WebWorker.start (Internal.defineWith None handle)
+                let! e = rejection (client.Dispatch 1)
+                expect((e?message: string)).toBe "late boom"
+                expect(isPlainError e).toBe true
+                expect(isUndefined e?extra).toBe true
+            })
+
+        testAsync
+            "a result that cannot be cloned rejects with a plain Error"
+            (fun () -> promise {
+                silence "warn" |> ignore
+
+                let handle (_: int) : JS.Promise<obj> =
+                    Promise.lift (createObj [ "f" ==> (fun () -> 1) ])
+
+                let client = WebWorker.start (Internal.defineWith None handle)
+                let! e = rejection (client.Dispatch 1)
+                expect(isPlainError e).toBe true
+                expect((e?name: string)).toBe "Error"
+            })
+
+        testAsync
+            "a fallback replays a clone of the request as it stands at replay time"
+            (fun () -> promise {
+                installFakeWorkerGlobal ()
+                silence "error" |> ignore
+                let seen = ref (box 0)
+                let f = fake ignore
+
+                let handle (x: obj) : JS.Promise<obj> =
+                    seen.Value <- x
+                    Promise.lift (box (x?count: int))
+
+                let boxed = box (fun () -> unbox<WorkerInstance> f.Worker)
+                boxed?workerId <- "mu-1"
+                let def = Internal.defineWith (Some(unbox<unit -> WorkerInstance> boxed)) handle
+                let client = WebWorker.start def
+                let request = createObj [ "count" ==> 1 ]
+                let pending = client.Dispatch request
+                request?count <- 2
+                deliver f (reply 1 0 "noHandler" null)
+                let! result = pending
+                expect((result: obj)).toBe(box 2)
+                expect(same seen.Value request).toBe false
             })
     )

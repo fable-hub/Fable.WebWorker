@@ -18,7 +18,7 @@ static member define:
     handle: ('Req -> JS.Promise<'Res>) * ?ctor: (unit -> WorkerInstance) -> WorkerDef<'Req, 'Res>
 ```
 
-Defines a worker. Call it at module level in the file that becomes the worker ([rules](/guides/rules)). The compiler plugin supplies `ctor` and the ID, so calls pass only the handler. Inside a worker the handler is registered under the ID, and outside a worker the call only records the definition. Without the plugin, `Ctor` is `None` and `define` logs a warning, and the definition runs on the main thread.
+Defines a worker. Call it at module level in the file that becomes the worker ([rules](/guides/rules)). The compiler plugin supplies `ctor` and the ID, so calls pass only the handler. Inside a worker the handler is registered under the ID, and outside a worker the call only records the definition. Without the plugin, `Ctor` is `None` and `define` logs a warning, and the definition runs on the main thread. On the main thread the handler gets a clone of the request and the caller a clone of the result, so both see the same values as with a worker. A handler failure rejects with a fresh plain `Error` that carries the message.
 
 ### defineTask
 
@@ -27,7 +27,7 @@ static member defineTask:
     handle: ('Req -> Task<'Res>) * ?ctor: (unit -> WorkerInstance) -> WorkerDef<'Req, 'Res>
 ```
 
-Defines a worker whose handler returns a `Task`, so it can be a `task { }` block. The rules, the plugin-supplied `ctor` and ID, and the result are those of `define`. The definition is started and dispatched like any other, and `Dispatch` returns a promise. Requirements and limits of task handlers are in [Task handlers](/guides/rules#task-handlers).
+Defines a worker whose handler returns a `Task`, so it can be a `task { }` block. The rules, the plugin-supplied `ctor` and ID, the main-thread clone and the result are those of `define`. The definition is started and dispatched like any other, and `Dispatch` returns a promise. Requirements and limits of task handlers are in [Task handlers](/guides/rules#task-handlers).
 
 ### start
 
@@ -37,7 +37,7 @@ static member start: def: WorkerDef<'Req, 'Res> -> WorkerClient<'Req, 'Res>
 
 Starts the worker of a definition and returns a client. The client runs on the main thread from the start when the definition has no constructor, the page has no `Worker`, `define` or `defineTask` ran more than once on the page for the ID, or the dev server inlined the definition. The last two cases log an error.
 
-After the start, the client falls back to the main thread on the conditions in [Fallback and errors](/guides/fallback-and-errors#fallback). An explicit constructor has to return a fresh worker that runs this runtime, or its requests stay pending.
+After the start, the client falls back to the main thread on the conditions in [Fallback and errors](/guides/fallback-and-errors#fallback). A fallback replays a request as it stands at that time, so leave a request unchanged until its promise settles. An explicit constructor has to return a fresh worker that runs this runtime, or its requests stay pending.
 
 ### isWorkerScope
 

@@ -120,6 +120,9 @@ module Internal =
     [<Emit("Promise.resolve($0)")>]
     let internal asPromise (p: JS.Promise<'T>) : JS.Promise<'T> = jsNative
 
+    [<Emit("(typeof structuredClone === 'function' ? structuredClone($0) : $0)")>]
+    let internal cloneLikeWorker (x: 'T) : 'T = jsNative
+
     [<Emit("Reflect.construct(Error, [$0])")>]
     let internal newError (message: string) : exn = jsNative
 
@@ -369,11 +372,32 @@ module Internal =
 
     /// Runs the handler of a definition. A synchronous throw and a plain return value both end up
     /// in a promise.
+    ///
+    /// The request and the result pass through a structured clone, as they do on the way to and from
+    /// a worker. A request that cannot be cloned rejects with the original exception, as a failing
+    /// postMessage does in worker mode. A handler failure or a result that cannot be cloned rejects
+    /// with a fresh plain Error that carries the message, as the return trip from a worker does.
     let internal runLocal (def: WorkerDef<'Req, 'Res>) (req: 'Req) : JS.Promise<'Res> =
-        try
-            asPromise (def.Handle req)
-        with e ->
-            Promise.reject e
+        let input =
+            try
+                Ok(cloneLikeWorker req)
+            with e ->
+                Error e
+
+        match input with
+        | Error cloneError -> Promise.reject cloneError
+        | Ok value ->
+            let handled =
+                try
+                    asPromise (def.Handle value)
+                with e ->
+                    Promise.reject e
+
+            // The clone has to come before the catch so that a result that cannot be cloned is
+            // normalized to a plain Error too.
+            handled
+            |> Promise.map cloneLikeWorker
+            |> Promise.catch (fun e -> raise (newError (messageOf (box e))))
 
     do installListener ()
 
@@ -385,8 +409,10 @@ type WebWorker =
     /// plugin fills in the constructor and the ID, so calls pass only the handler.
     ///
     /// Requests and results cross the worker boundary by structured clone. Use plain data (records,
-    /// arrays, primitives, unions). Fable lists, maps, sets and class instances lose their prototype in
-    /// worker mode, while the main-thread fallback passes the original object of the caller.
+    /// arrays, primitives, unions). Fable lists, maps, sets and class instances lose their prototype.
+    /// The main-thread fallback applies the same clone to the request and to the result, so both modes
+    /// agree on prototypes and on mutation. A handler failure rejects with a fresh plain Error that
+    /// carries the message in both modes.
     ///
     /// Inside a worker the handler is registered under the ID. Outside a worker the call only records
     /// the definition. Without the plugin the definition has no constructor and runs on the main thread.
@@ -408,7 +434,8 @@ type WebWorker =
         Internal.defineWith ctor (fun r -> unbox<JS.Promise<'Res>>(handle r))
 
     /// Starts the worker of a definition and returns a client for it. Requests and results cross the
-    /// worker boundary by structured clone, so do not change a request before its promise settles.
+    /// worker boundary by structured clone. The main-thread path clones them too. Leave a request
+    /// unchanged until its promise settles, because a fallback replays it as it stands at that time.
     ///
     /// The client runs on the main thread from the start when the definition has no constructor, the
     /// page has no Worker, define or defineTask ran more than once on the page for the same worker ID (a

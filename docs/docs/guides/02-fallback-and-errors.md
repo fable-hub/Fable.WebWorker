@@ -29,6 +29,8 @@ The client runs requests on the main thread when:
 ## Handler assumptions
 
 * Execution is at least once: a request that was running in the worker during a fallback runs again on the main thread, and the page ignores the worker's late result.
-* Fable lists, maps, sets and class instances lose their prototype in the worker. The main-thread fallback gets the original object, so the two modes can see different values.
-* Do not change a request before its promise settles. The worker gets a copy. A main-thread rerun gets your object.
+* Fable lists, maps, sets and class instances lose their prototype in the worker. The main-thread path clones the request and the result the same way, so both modes see the same values and a handler cannot change the caller's object.
+* In both modes a request that cannot be cloned rejects with the original `DataCloneError`, and a handler failure or a result that cannot be cloned rejects with a fresh plain `Error` that carries the message, so a custom error type and its extra fields do not reach the caller.
+* A fallback reruns the handler with a clone of the request as it stands at that time, so leave the request unchanged until its promise settles.
+* Where the global `structuredClone` is missing, the main-thread path does not clone, and the handler gets the caller's object.
 * There is no timeout, because the first worker script can take seconds behind a dev server. A worker the browser kills without an event is not detected.

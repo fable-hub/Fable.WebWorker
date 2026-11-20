@@ -9,3 +9,4 @@
 * Add `WebWorker.start`, which starts the worker and falls back to the main thread when the worker cannot answer.
 * Add `WebWorker.isWorkerScope`, which is true inside a dedicated worker.
 * Add `WebWorker.warmUp`, which starts a worker once to load its script early.
+* Clone the request and the result on the main-thread path as a worker does, and reject a handler failure with a fresh plain `Error` that carries the message.

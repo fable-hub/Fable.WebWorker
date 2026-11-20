@@ -9,7 +9,9 @@ import CodeBlock from '@theme/CodeBlock';
 import handlerSource from '!!raw-loader!@site/examples/SharedTask/Summary.fs';
 import taskWorkerSource from '!!raw-loader!@site/examples/SharedTask/Summary.worker.fs';
 
-A test runner that runs in Node has no `Worker` global, and neither has jsdom. `WebWorker.start` then returns a client that calls the handler on the main thread, without a console message, so a test can dispatch to a definition and check the result. The test below runs unchanged in Vitest with the `node` or the `jsdom` environment:
+A test runner that runs in Node has no `Worker` global, and neither has jsdom. `WebWorker.start` then returns a client that calls the handler on the main thread, without a console message, so a test can dispatch to a definition and check the result. The main-thread path applies the structured clone rules of the worker path, so such a test also catches a request that cannot be cloned and a handler that depends on a prototype or on mutating its request.
+
+F# values behave as in the browser. DOM and platform objects do not, because jsdom's implementations do not survive Node's `structuredClone`: a jsdom `File` or `Blob` clones to an empty object instead of throwing. The test below runs unchanged in Vitest with the `node` or the `jsdom` environment:
 
 ```fsharp
 module Tests.Primes
