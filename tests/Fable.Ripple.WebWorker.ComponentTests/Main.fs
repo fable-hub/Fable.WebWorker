@@ -76,6 +76,12 @@ let main _ =
                         do! assertLocator (state root) (haveText "Loaded result 4")
                     }
                 )
+
+                testComponent (
+                    "a rejection value that cannot be printed gives Failed instead of staying at Loading",
+                    "MapUnprintable",
+                    fun root -> promise { do! assertLocator (state root) (haveText "Failed <unprintable error>") }
+                )
             ]
         )
     )

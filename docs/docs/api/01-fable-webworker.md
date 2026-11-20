@@ -47,6 +47,14 @@ static member isWorkerScope: unit -> bool
 
 True inside a dedicated worker, false on the main thread and in other worker kinds. A handler can use it to report where it ran.
 
+### errorMessage
+
+```fsharp
+static member errorMessage: error: exn -> string
+```
+
+The text of a rejection value: the message of a value that has a string `message` (an `Error` or a `DOMException`, from any realm), a string itself, and `String()` of anything else. It never throws, and returns `<unprintable error>` for a value that cannot be printed.
+
 ### warmUp
 
 ```fsharp

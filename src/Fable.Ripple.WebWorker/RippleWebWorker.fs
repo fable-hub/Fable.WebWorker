@@ -4,7 +4,7 @@ open Fable.Core
 open Fable.Ripple
 open Fable.WebWorker
 
-/// The state of the latest request of Signal.WebWorker.map.
+/// The state of the latest request of Signal.WebWorker.map and Signal.WebWorker.mapLatest.
 /// The cases need the type name (WorkerResult.Loading), so a RemoteData type of your own with the same case
 /// names cannot shadow them.
 [<RequireQualifiedAccess>]
@@ -15,7 +15,9 @@ type WorkerResult<'Res> =
     | Reloading of 'Res
     /// The latest request has finished.
     | Loaded of 'Res
-    /// The latest request failed. The text is the message of the handler's error.
+    /// The latest request failed. The text is the message of the handler's error. A request that could
+    /// not be cloned or a failing postMessage puts its own message here instead. It is
+    /// <unprintable error> when the value cannot be printed.
     | Failed of string
 
 [<RequireQualifiedAccess>]
@@ -23,10 +25,6 @@ module Signal =
 
     [<RequireQualifiedAccess>]
     module WebWorker =
-
-        /// The message of an Error, or the text of any other rejection value.
-        [<Emit("($0 instanceof Error ? String($0.message) : String($0))")>]
-        let private messageOf (error: obj) : string = jsNative
 
         /// Starts the worker of a definition and terminates it when the current scope is disposed.
         /// Outside a scope nothing disposes it, so call Terminate on the returned client.
@@ -60,16 +58,18 @@ module Signal =
                         | WorkerResult.Loading
                         | WorkerResult.Failed _ -> WorkerResult.Loading
 
+                    // One callback for both outcomes. Writing the result flushes Ripple's scheduler, so
+                    // with a separate error continuation a subscriber that throws would overwrite a
+                    // correct Loaded with its own message.
                     client.Dispatch req
-                    |> Promise.eitherEnd
-                        (fun res ->
-                            if mine = generation.Value then
-                                result.Value <- WorkerResult.Loaded res
-                        )
-                        (fun e ->
-                            if mine = generation.Value then
-                                result.Value <- WorkerResult.Failed(messageOf (box e))
-                        )
+                    |> Promise.result
+                    |> Promise.iter (fun outcome ->
+                        if mine = generation.Value then
+                            match outcome with
+                            | Ok res -> result.Value <- WorkerResult.Loaded res
+                            | Error e ->
+                                result.Value <- WorkerResult.Failed(Fable.WebWorker.WebWorker.errorMessage e)
+                    )
                 )
             )
             |> ignore

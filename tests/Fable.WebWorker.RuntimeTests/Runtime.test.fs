@@ -241,6 +241,22 @@ describe
                 expect(Internal.messageOf (unprintable ())).toBe "<unprintable error>"
             )
 
+        test
+            "errorMessage gives the message of an Error"
+            (fun () -> expect(WebWorker.errorMessage (unbox<exn>(newError "bad"))).toBe "bad")
+
+        test
+            "errorMessage gives the message of a value that has a string message without being an Error"
+            (fun () -> expect(WebWorker.errorMessage (unbox<exn>(createObj [ "message" ==> "plain" ]))).toBe "plain")
+
+        test
+            "errorMessage gives the text of a value that is not an Error"
+            (fun () -> expect(WebWorker.errorMessage (unbox<exn>(box 5))).toBe "5")
+
+        test
+            "errorMessage does not throw for a value that cannot be printed"
+            (fun () -> expect(WebWorker.errorMessage (unbox<exn>(unprintable ()))).toBe "<unprintable error>")
+
         testAsync
             "a noHandler reply moves all pending requests to the main thread"
             (fun () -> promise {

@@ -29,6 +29,10 @@ let private handle (req: Request) : JS.Promise<string> =
             resolve $"result {req.Value}"
     )
 
+/// A request that cannot be cloned. Reading it throws a value that has no printable text.
+[<Emit("({ get Value() { throw { toString() { throw new Error('no text') } } } })")>]
+let private unclonableRequest () : Request = jsNative
+
 /// The posted requests that have no reply yet, oldest first. Each entry is the message ID and the request.
 let private queue = ResizeArray<obj * Request>()
 
@@ -138,5 +142,16 @@ let private mapRequest () : DomItem =
         count "pending" pending
     ]
 
+// The definition has no constructor, so the request runs on the main thread. This component uses the
+// main-thread clone failure because that path needs no worker stub.
+let private MainThread: WorkerDef<Request, string> = { Worker with Ctor = None }
+
+let private mapUnprintable () : DomItem =
+    let request = Var.create (unclonableRequest ())
+    let state = request |> Signal.WebWorker.map MainThread
+
+    Html.div [ output "state" (fun () -> describe state.Value) ]
+
 register ("StartScope", startScope)
 register ("MapRequest", mapRequest)
+register ("MapUnprintable", mapUnprintable)

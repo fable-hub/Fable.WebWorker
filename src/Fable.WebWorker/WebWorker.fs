@@ -144,14 +144,17 @@ module Internal =
     [<Emit("decodeURIComponent($0)")>]
     let private decodeUri (s: string) : string = jsNative
 
-    [<Emit("($0 instanceof Error ? String($0.message) : String($0))")>]
+    // instanceof Error is false for an error from another realm. jsdom's DOMException is one, and
+    // String() of it puts the error name in front of the message.
+    [<Emit("(typeof $0?.message === 'string' ? $0.message : String($0))")>]
     let private describe (x: obj) : string = jsNative
 
     [<Emit("(typeof $0.preventDefault === 'function' ? $0.preventDefault() : undefined)")>]
     let internal preventDefault (ev: obj) : unit = jsNative
 
-    /// Returns a text for a thrown or rejected value. An Error gives its message and a string gives
-    /// itself. Anything else goes through String(). It never throws.
+    /// The text of a thrown or rejected value: the message of a value that has a string message (an
+    /// Error or a DOMException, from any realm), a string itself, and String() of anything else. It
+    /// never throws.
     let messageOf (x: obj) : string =
         try
             describe x
@@ -640,6 +643,10 @@ type WebWorker =
 
     /// Returns true inside a dedicated worker.
     static member isWorkerScope() : bool = Internal.inWorkerScope ()
+
+    /// The text of a rejection value: the message of a value that has a string message (an Error or a
+    /// DOMException, from any realm), a string itself, and String() of anything else. It never throws.
+    static member errorMessage(error: exn) : string = Internal.messageOf (box error)
 
     /// Starts the worker of a definition once, sends it one request and terminates it. The returned
     /// promise resolves and never rejects. It resolves after the first reply, after a script error, when
