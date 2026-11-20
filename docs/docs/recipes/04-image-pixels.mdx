@@ -23,13 +23,13 @@ A canvas shows a generated 800 by 600 image, and a second canvas shows it after 
 
 ## How it works
 
-* `ImageData` can be structured-cloned, so it goes in the request and comes back in the result. The worker builds a new `ImageData` for its answer.
+* The request carries the `ImageData`, which the structured clone copies. The reply carries the filtered pixel array, because Chromium copies an `ImageData` even with its buffer listed ([`transfer`](/api/fable-webworker#transfer)). The page wraps the array in an `ImageData` for `putImageData`.
 * The page keeps the unfiltered pixels and sends them again for every change of the controls. The blur never compounds on an earlier result.
 * The blur is two passes of a sliding window sum, one along the rows and one along the columns, so its cost grows with the pixel count and hardly with the radius.
-* The first of the two times runs from the latest change to the end of `putImageData`, so it includes a wait behind an earlier request. It is larger than the filter time by the cost of copying 1.9 MB each way and of drawing. The first request also waits for the worker script.
-* A slider can send many requests. The component numbers them and draws only the newest answer, as in [search while typing](/recipes/search-while-typing).
+* The first of the two times runs from the latest change to the end of `putImageData`, so it includes a wait behind an earlier request. Beyond that wait, it is larger than the filter time by the cost of copying the request to the worker (about 1.9 MB) and of drawing. The reply moves back without a copy. The first request also waits for the worker script.
+* A slider can send many requests. `React.useWebWorkerResult` keeps one at the worker and replaces the waiting one with the newest, so the page draws only the answer to the latest slider position, as in [search while typing](/recipes/search-while-typing).
 
 ## Watch out
 
-* The runtime clones every request and result and has no support for transferables. Each request copies the pixels to the worker and each answer copies them back. For a small image or a cheap filter the copies can cost more than the filter ([handler assumptions](/guides/fallback-and-errors#handler-assumptions)).
+* This demo transfers the reply with [`WebWorker.transfer`](/api/fable-webworker#transfer). It cannot transfer the request, because the page resends its saved original on every change and a moved buffer would leave that copy empty. For a small image or a cheap filter the remaining copy can cost more than the filter ([handler assumptions](/guides/fallback-and-errors#handler-assumptions)).
 * The canvas drawing code runs only in effects, because the page is also rendered without a DOM when the site is built.

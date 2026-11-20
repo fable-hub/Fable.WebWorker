@@ -13,6 +13,9 @@ let private height = 600
 [<Emit("performance.now()")>]
 let private now () : float = jsNative
 
+[<Emit("new ImageData($0, $1, $2)")>]
+let private toImage (pixels: byte[]) (width: int) (height: int) : ImageData = jsNative
+
 // A gradient with shapes, lines and text, so the blur has edges to soften.
 let private drawScene (ctx: CanvasRenderingContext2D) =
     let gradient = ctx.createLinearGradient (0., 0., float width, float height)
@@ -89,7 +92,7 @@ let ImageDemo () =
         (fun () ->
             match result with
             | Some(WorkerResult.Loaded reply) ->
-                (context resultRef).putImageData(reply.image, 0., 0.)
+                (context resultRef).putImageData(toImage reply.pixels width height, 0., 0.)
                 setTiming (Some(int (now () - started.current), int reply.ms, reply.inWorker))
             | _ -> ()
         ),

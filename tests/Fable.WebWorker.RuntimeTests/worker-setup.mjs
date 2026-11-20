@@ -4,6 +4,7 @@ class DedicatedWorkerGlobalScope {
   constructor() {
     this.listeners = [];
     this.messages = [];
+    this.transfers = [];
     this.failNext = 0;
   }
 
@@ -11,12 +12,13 @@ class DedicatedWorkerGlobalScope {
     this.listeners.push({ type, fn });
   }
 
-  postMessage(message) {
+  postMessage(message, options) {
     if (this.failNext > 0) {
       this.failNext--;
       throw new Error("post failed");
     }
     this.messages.push(message);
+    this.transfers.push(options?.transfer);
   }
 }
 
@@ -29,5 +31,6 @@ globalThis.resetWorkerStubs = () => {
   state.handlers.clear();
   state.workerAmbiguous = false;
   globalThis.self.messages.length = 0;
+  globalThis.self.transfers.length = 0;
   globalThis.self.failNext = 0;
 };

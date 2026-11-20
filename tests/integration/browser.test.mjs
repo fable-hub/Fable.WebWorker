@@ -143,6 +143,49 @@ describe("web-basic", () => {
   });
 });
 
+describe("web-transfer", () => {
+  /** @type {Awaited<ReturnType<typeof compile>>} */
+  let fable;
+  let page;
+
+  beforeAll(async () => {
+    fable = await compile("web-transfer");
+    page = await devPage(fable.dir);
+  });
+
+  test("a transferred request moves its buffer to the worker", () => {
+    const r = page.results;
+    expect(r.beforeLength).toBe(65536);
+    expect(r.afterLength).toBe(0);
+    expect(r.workerLength).toBe(65536);
+    expect(r.workerChecksum).toBe(r.expectedChecksum);
+  });
+
+  test("the handler ran in the worker", () => {
+    expect(page.results.inWorker).toBe(true);
+    expect(page.results.clientInWorker).toBe(true);
+    expect(runtimeErrors(page.consoleMessages)).toEqual([]);
+    expect(page.pageErrors).toEqual([]);
+  });
+
+  test("an unmarked request is copied and the page keeps its buffer", () => {
+    expect(page.results.unmarkedAfterLength).toBe(1024);
+  });
+
+  test("a transferred reply arrives intact on the page", () => {
+    const r = page.results;
+    expect(r.replyBytesLength).toBe(32768);
+    expect(r.replyLength).toBe(32768);
+    expect(r.replyRecomputed).toBe(r.replyChecksum);
+  });
+
+  test("the worker's own view of a transferred reply buffer is detached", () => {
+    // The second request reports the byteLength of the array the first one posted.
+    // A copy instead of a move leaves it at 32768.
+    expect(page.results.secondStoredByteLength).toBe(0);
+  });
+});
+
 describe("web-missing", () => {
   let page;
 

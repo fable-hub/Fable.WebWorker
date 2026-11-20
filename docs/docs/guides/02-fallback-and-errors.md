@@ -24,12 +24,12 @@ The client runs requests on the main thread when:
 
 ## Rejections
 
-`Dispatch` rejects when the handler throws or rejects, and when the request cannot be cloned (`DataCloneError`). A result that cannot be cloned rejects with a fresh plain `Error` that carries the message. After `Terminate`, every request still pending at the worker and every later one rejects with an `AbortError` that `WebWorker.isTerminated` recognizes. A request whose handler already runs on the main thread settles normally. A fallback never rejects.
+`Dispatch` rejects when the handler throws or rejects, and when the request cannot be cloned (`DataCloneError`). A result that cannot be cloned rejects with a fresh plain `Error` that carries the message. After `Terminate`, every request still pending at the worker and every later one rejects with an `AbortError` that `WebWorker.isTerminated` recognizes. A request whose handler already runs on the main thread settles normally. A fallback never rejects. The exception is a request whose buffers were transferred to the worker: it cannot be cloned again, so where `structuredClone` exists it rejects with a `DataCloneError`, and the other pending requests replay normally.
 
 ## Handler assumptions
 
 * Execution is at least once: a request that was running in the worker during a fallback runs again on the main thread, and the page ignores the worker's late result.
-* Fable lists, maps, sets and class instances lose their prototype in the worker. The main-thread path clones the request and the result the same way, so both modes see the same values and a handler cannot change the caller's object.
+* Fable lists, maps, sets and class instances lose their prototype in the worker. The main-thread path clones the request and the result the same way, so both modes see the same values and a handler cannot change the caller's object. It also detaches the same buffers that a worker would, so code that reuses a transferred buffer behaves the same in both modes.
 * In both modes a request that cannot be cloned rejects with the original `DataCloneError`, and a handler failure or a result that cannot be cloned rejects with a fresh plain `Error` that carries the message, so a custom error type and its extra fields do not reach the caller.
 * A fallback reruns the handler with a clone of the request as it stands at that time, so leave the request unchanged until its promise settles.
 * Where the global `structuredClone` is missing, the main-thread path does not clone, and the handler gets the caller's object.

@@ -1,7 +1,7 @@
 ## Unreleased
 
 * Initial project
-* Add `WorkerInstance`, a binding of the browser Worker class.
+* Add `WorkerInstance`, a binding of the browser Worker class. Its `postMessage` takes the message and a transfer list.
 * Add `WorkerDef<'Req, 'Res>` with the fields `Id`, `Ctor` and `Handle`.
 * Add `WorkerClient<'Req, 'Res>` with `Dispatch`, `Terminate` and `InWorker`, a function that returns whether requests go to a worker.
 * Add `WebWorker.define`, which defines a worker and registers its handler inside a worker.
@@ -15,3 +15,4 @@
 * `Terminate` rejects every pending request and every later `Dispatch` with an `AbortError`, for a client with a worker and for one on the main thread. Add `WebWorker.isTerminated`, which recognizes that rejection, and `WebWorker.terminationError`, which creates it.
 * Add `WorkerResult<'Res>` with the cases `Loading`, `Reloading`, `Loaded` and `Failed`. It is the state of the latest request, shared by the Ripple and Feliz packages.
 * Add `WorkerResult.reloading`, which returns the state to show while a new request runs and keeps the last loaded value.
+* Add `WebWorker.transfer`, which marks a request or a result so that the listed buffers move to the other side instead of being copied.

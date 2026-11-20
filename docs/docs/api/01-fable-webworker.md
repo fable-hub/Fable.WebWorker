@@ -71,6 +71,18 @@ static member terminationError: unit -> exn
 
 The rejection that `Terminate` uses, a `DOMException` named `AbortError`. An integration that cancels a request itself rejects its own caller's promise with it, so that `isTerminated` recognizes the cancellation. Throwing it in a handler does not work: the runtime replaces a handler's error with a fresh plain `Error`, so the message survives but `isTerminated` returns false.
 
+### transfer
+
+```fsharp
+static member transfer: value: 'T * transferables: obj[] -> 'T
+```
+
+Marks a request or a result so that the listed buffers move to the other side instead of being copied, which leaves the sender's buffers empty. Call it on the request you pass to `Dispatch` or on the value a handler returns. Only an object can be marked, and marking a primitive throws. Chromium copies the pixels of an `ImageData` even when its buffer is listed, and still empties the sender's buffer, so send the `data` array to move pixels ([image pixels](/recipes/image-pixels)).
+
+Each copy of the runtime reads only its own marks. A value marked through one copy and dispatched through another is copied, which is slower but gives the same answer.
+
+A request whose buffers moved to the worker cannot be cloned again, so a fallback rejects it with a `DataCloneError` and replays the other pending requests normally. Where `structuredClone` is missing, the fallback hands such a request to the handler with its buffers emptied.
+
 ### latestOnly
 
 ```fsharp
@@ -128,13 +140,13 @@ The result of `WebWorker.start`.
 ```fsharp
 [<AllowNullLiteral>]
 type WorkerInstance =
-    abstract postMessage: obj -> unit
+    abstract postMessage: obj * obj[] -> unit
     abstract terminate: unit -> unit
     abstract onmessage: (obj -> unit) with get, set
     abstract onerror: (obj -> unit) with get, set
 ```
 
-A binding of the browser `Worker` class that declares the members the runtime uses. `postMessage` copies the message with the structured clone algorithm, `terminate` stops the worker at once, `onmessage` receives the messages the worker posts and `onerror` receives its script errors.
+A binding of the browser `Worker` class that declares the members the runtime uses. `postMessage` copies the message with the structured clone algorithm and moves the buffers that its second argument lists (empty when there is nothing to move). `terminate` stops the worker at once, `onmessage` receives the messages the worker posts and `onerror` receives its script errors.
 
 ## WorkerResult
 

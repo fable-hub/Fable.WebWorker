@@ -41,6 +41,19 @@ let throwValue (x: obj) : 'a = jsNative
 [<Emit("undefined")>]
 let undefinedValue () : obj = jsNative
 
+[<Emit("new Uint8Array($0)")>]
+let newBytes (length: int) : obj = jsNative
+
+[<Emit("$0.buffer")>]
+let bufferOf (bytes: obj) : obj = jsNative
+
+/// Moves the buffer to a clone, which leaves the original buffer detached and empty.
+[<Emit("(structuredClone($0, { transfer: [$0] }), $0)")>]
+let detach (buffer: obj) : obj = jsNative
+
+[<Emit("(() => { try { $0(); return false } catch { return true } })()")>]
+let throws (f: unit -> unit) : bool = jsNative
+
 /// The value a promise rejects with, or null when it resolves.
 let rejection (p: JS.Promise<'a>) : JS.Promise<obj> =
     p |> Promise.map (fun _ -> null) |> Promise.catch (fun e -> box e)
@@ -67,20 +80,23 @@ let tagged (id: string) (file: string) (moduleUrl: string) (dev: bool) (created:
 type Fake = {
     Worker: obj
     Posted: ResizeArray<obj>
+    Transfers: ResizeArray<obj>
     Terminated: int ref
 }
 
 /// A plain object that records what the client does with it.
 let fake (post: obj -> unit) : Fake =
     let posted = ResizeArray<obj>()
+    let transfers = ResizeArray<obj>()
     let terminated = ref 0
 
     let w =
         createObj [
             "postMessage"
-            ==> (fun (m: obj) ->
+            ==> (fun (m: obj) (t: obj) ->
                 post m
                 posted.Add m
+                transfers.Add t
             )
             "terminate" ==> (fun () -> terminated.Value <- terminated.Value + 1)
             "onmessage" ==> null
@@ -90,6 +106,7 @@ let fake (post: obj -> unit) : Fake =
     {
         Worker = w
         Posted = posted
+        Transfers = transfers
         Terminated = terminated
     }
 
@@ -1072,4 +1089,140 @@ describe
                 expect(List.ofSeq seen = [ 1; 2; 3 ]).toBe true
                 expect(settled.Count).toBe 2
             })
+    )
+
+describe
+    "WebWorker.transfer"
+    (fun () ->
+        afterEach (fun () ->
+            removeFakeWorkerGlobal ()
+            vi.restoreAllMocks ()
+        )
+
+        testAsync
+            "a marked request posts its transfer list"
+            (fun () -> promise {
+                installFakeWorkerGlobal ()
+                silence "error" |> ignore
+                let f = fake ignore
+                let boxed = box (fun () -> unbox<WorkerInstance> f.Worker)
+                boxed?workerId <- "tr-1"
+
+                let def =
+                    Internal.defineWith (Some(unbox<unit -> WorkerInstance> boxed)) (fun (x: obj) -> Promise.lift x)
+
+                let client = WebWorker.start def
+                let buffer = bufferOf (newBytes 4)
+                let list: obj[] = [| buffer |]
+                let request = WebWorker.transfer (createObj [ "data" ==> buffer ], list)
+                let pending = client.Dispatch request
+                expect(f.Transfers.Count).toBe 1
+                expect(same f.Transfers.[0] list).toBe true
+                deliver f (reply 1 0 "ok" (box 1))
+                let! _ = pending
+                ()
+            })
+
+        testAsync
+            "an unmarked request posts an empty transfer list"
+            (fun () -> promise {
+                installFakeWorkerGlobal ()
+                silence "error" |> ignore
+                let f = fake ignore
+                let client = WebWorker.start (withFake "tr-2" (fun x -> Promise.lift x) f)
+                let pending = client.Dispatch 5
+                expect(f.Transfers.Count).toBe 1
+                expect((unbox<obj[]> f.Transfers.[0]).Length).toBe 0
+                deliver f (reply 1 0 "ok" (box 5))
+                let! _ = pending
+                ()
+            })
+
+        testAsync
+            "the main-thread path detaches a transferred buffer"
+            (fun () -> promise {
+                silence "warn" |> ignore
+                let seen = ref -1
+
+                let handle (x: obj) : JS.Promise<obj> =
+                    seen.Value <- x?data?byteLength
+                    Promise.lift x
+
+                let client = WebWorker.start (Internal.defineWith None handle)
+                let bytes = newBytes 8
+                let buffer = bufferOf bytes
+                let request = WebWorker.transfer (createObj [ "data" ==> bytes ], [| buffer |])
+                let! _ = client.Dispatch request
+                expect(seen.Value).toBe 8
+                expect(buffer?byteLength).toBe 0
+            })
+
+        testAsync
+            "a transferred request is not replayed after a fallback, and an ordinary one is"
+            (fun () -> promise {
+                installFakeWorkerGlobal ()
+                silence "error" |> ignore
+                let calls = ref 0
+                let f = fake ignore
+
+                let handle (x: obj) : JS.Promise<obj> =
+                    calls.Value <- calls.Value + 1
+                    Promise.lift (box (x?count: int))
+
+                let boxed = box (fun () -> unbox<WorkerInstance> f.Worker)
+                boxed?workerId <- "tr-4"
+                let def = Internal.defineWith (Some(unbox<unit -> WorkerInstance> boxed)) handle
+                let client = WebWorker.start def
+                let buffer = bufferOf (newBytes 4)
+
+                let moved =
+                    WebWorker.transfer (createObj [ "count" ==> 1; "data" ==> buffer ], [| buffer |])
+
+                let first = client.Dispatch moved
+                let second = client.Dispatch(createObj [ "count" ==> 2 ])
+                // The fake does not move anything, so the test detaches the buffer as a worker would.
+                detach buffer |> ignore
+                deliver f (reply 1 0 "noHandler" null)
+                let! error = rejection first
+                let! result = second
+
+                expect((error?name: string)).toBe "DataCloneError"
+
+                expect((result: obj)).toBe(box 2)
+                expect(calls.Value).toBe 1
+            })
+
+        testAsync
+            "a worker double whose postMessage takes one parameter still works"
+            (fun () -> promise {
+                installFakeWorkerGlobal ()
+                silence "error" |> ignore
+                let posted = ResizeArray<obj>()
+
+                let w =
+                    createObj [
+                        "postMessage" ==> (fun (m: obj) -> posted.Add m)
+                        "terminate" ==> (fun () -> ())
+                        "onmessage" ==> null
+                        "onerror" ==> null
+                    ]
+
+                let f = {
+                    Worker = w
+                    Posted = posted
+                    Transfers = ResizeArray<obj>()
+                    Terminated = ref 0
+                }
+
+                let client = WebWorker.start (withFake "tr-5" (fun x -> Promise.lift x) f)
+                let pending = client.Dispatch 5
+                expect(posted.Count).toBe 1
+                deliver f (reply 1 0 "ok" (box 3))
+                let! result = pending
+                expect(result).toBe 3
+            })
+
+        test
+            "marking a primitive throws"
+            (fun () -> expect(throws (fun () -> WebWorker.transfer (1, [||]) |> ignore)).toBe true)
     )

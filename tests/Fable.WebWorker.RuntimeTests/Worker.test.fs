@@ -166,6 +166,27 @@ describe
             })
 
         testAsync
+            "a marked result posts its transfer list and an unmarked one posts an empty list"
+            (fun () -> promise {
+                let buffer: obj = createObj []
+                let list: obj[] = [| buffer |]
+
+                Internal.registerHandler
+                    "w-moved"
+                    (fun _ -> Promise.lift (WebWorker.transfer (createObj [ "data" ==> buffer ], list)))
+
+                Internal.registerHandler "w-copied" (fun _ -> Promise.lift (createObj []))
+                send (request 1 20 "w-moved" (box 1))
+                send (request 1 21 "w-copied" (box 1))
+                do! ticks ()
+                let lists = transfers ()
+                expect(lists.Length).toBe 2
+                expect(lists.[0].[0]).toBe buffer
+                expect(lists.[0].Length).toBe 1
+                expect(lists.[1].Length).toBe 0
+            })
+
+        testAsync
             "importing a second copy of the runtime module adds no listener"
             (fun () -> promise {
                 vi.resetModules ()

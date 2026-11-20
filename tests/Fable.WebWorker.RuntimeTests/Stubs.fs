@@ -16,6 +16,10 @@ let send (data: obj) : unit = jsNative
 [<Emit("self.messages")>]
 let messages () : obj[] = jsNative
 
+/// The transfer list of each posted message, in the order of messages.
+[<Emit("self.transfers")>]
+let transfers () : obj[][] = jsNative
+
 /// Makes the next n calls of self.postMessage throw.
 [<Emit("(self.failNext = $0)")>]
 let failPosts (n: int) : unit = jsNative

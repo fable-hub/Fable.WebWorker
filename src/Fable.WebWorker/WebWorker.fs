@@ -8,7 +8,8 @@ open Fable.WebWorker.CompilerPlugins
 [<AllowNullLiteral>]
 type WorkerInstance =
     /// Sends a message to the worker. The message is copied with the structured clone algorithm.
-    abstract postMessage: obj -> unit
+    /// The second argument lists the buffers to move instead of copy (empty when there is nothing to move).
+    abstract postMessage: obj * obj[] -> unit
     /// Stops the worker at once.
     abstract terminate: unit -> unit
     /// Receives the messages the worker posts.
@@ -125,8 +126,10 @@ module Internal =
     [<Emit("self.addEventListener('message', $0)")>]
     let private addWorkerListener (listener: obj -> unit) : unit = jsNative
 
-    [<Emit("self.postMessage($0)")>]
-    let private postFromWorker (reply: obj) : unit = jsNative
+    // The options form is required. Under the "dom" lib self is a Window, whose two-argument
+    // postMessage takes a target origin, so a bare array fails tsc --strict.
+    [<Emit("self.postMessage($0, { transfer: $1 })")>]
+    let private postFromWorker (reply: obj) (transfer: obj) : unit = jsNative
 
     [<Emit("typeof $0 === 'object' && $0 !== null && 'fableWebWorker' in $0")>]
     let internal isTagged (data: obj) : bool = jsNative
@@ -146,8 +149,35 @@ module Internal =
     [<Emit("Promise.resolve($0)")>]
     let internal asPromise (p: JS.Promise<'T>) : JS.Promise<'T> = jsNative
 
-    [<Emit("(typeof structuredClone === 'function' ? structuredClone($0) : $0)")>]
-    let internal cloneLikeWorker (x: 'T) : 'T = jsNative
+    [<Emit("(typeof structuredClone === 'function' ? structuredClone($0, { transfer: $1 }) : $0)")>]
+    let internal cloneLikeWorkerWith (x: 'T) (transfer: obj) : 'T = jsNative
+
+    [<Emit("new WeakMap()")>]
+    let private newWeakMap () : obj = jsNative
+
+    // Transfer marks, keyed by the marked request or result. The map is module-local on purpose: only the
+    // copy of the runtime that posts a value needs its mark. A value marked through one copy and
+    // dispatched through another is copied, which is slower but gives the same answer. The termination
+    // brand differs, because it is handed to user code and has to be recognizable from any copy.
+    let private transfers = newWeakMap ()
+
+    [<Emit("($0.set($1, $2), $1)")>]
+    let private mark (map: obj) (value: 'T) (list: obj[]) : 'T = jsNative
+
+    [<Emit("($0.get($1) ?? [])")>]
+    let private marked (map: obj) (value: obj) : obj[] = jsNative
+
+    /// Marks an object so that the listed buffers move when it is posted. A primitive, null or
+    /// undefined throws a TypeError, because a mark that silently did nothing would turn a transfer
+    /// into a slow copy.
+    let internal markTransfer (value: 'T) (list: obj[]) : 'T = mark transfers value list
+
+    let internal transferListOf (value: obj) : obj[] = marked transfers value
+
+    // Fable types an F# array as MutableArray in its TypeScript output, and MutableArray is not
+    // assignable to Transferable[]. Routing the list through a function that returns obj makes the
+    // emitted argument any, which both structuredClone and self.postMessage accept.
+    let private asTransferList (list: obj[]) : obj = box list
 
     [<Emit("Reflect.construct(Error, [$0])")>]
     let internal newError (message: string) : exn = jsNative
@@ -267,15 +297,15 @@ module Internal =
 
     /// Posts a reply from the worker. When the post fails, it tries an error reply instead and
     /// logs what it cannot send.
-    let private postReply (message: obj) : unit =
+    let private postReply (message: obj) (transfer: obj[]) : unit =
         try
-            postFromWorker message
+            postFromWorker message (asTransferList transfer)
         with e ->
             let kind: string = message?kind
 
             if kind = "ok" || kind = "ambiguous" then
                 try
-                    postFromWorker (reply "error" message?id [ "error" ==> messageOf (box e) ])
+                    postFromWorker (reply "error" message?id [ "error" ==> messageOf (box e) ]) (asTransferList [||])
                 with e2 ->
                     JS.console.error e2
             else
@@ -290,7 +320,7 @@ module Internal =
             let id: obj = d?id
 
             if not (isCurrentVersion version) then
-                postReply (replyWith version "noHandler" id [])
+                postReply (replyWith version "noHandler" id []) [||]
 
                 JS.console.error (
                     "Fable.WebWorker: a request with protocol version "
@@ -302,12 +332,12 @@ module Internal =
             elif isNull id then
                 JS.console.error "Fable.WebWorker: a request without an id was ignored."
             elif state().workerAmbiguous then
-                postReply (reply "ambiguous" id [])
+                postReply (reply "ambiguous" id []) [||]
             else
                 let target: string = d?target
 
                 match state().handlers.get target with
-                | None -> postReply (reply "noHandler" id [])
+                | None -> postReply (reply "noHandler" id []) [||]
                 | Some h ->
                     Promise.lift ()
                     |> Promise.bind (fun () -> h d?req)
@@ -315,18 +345,18 @@ module Internal =
                         (fun res ->
                             try
                                 if state().workerAmbiguous then
-                                    postReply (reply "ambiguous" id [])
+                                    postReply (reply "ambiguous" id []) [||]
                                 else
-                                    postReply (reply "ok" id [ "res" ==> res ])
+                                    postReply (reply "ok" id [ "res" ==> res ]) (transferListOf (box res))
                             with e ->
                                 JS.console.error e
                         )
                         (fun e ->
                             try
                                 if state().workerAmbiguous then
-                                    postReply (reply "ambiguous" id [])
+                                    postReply (reply "ambiguous" id []) [||]
                                 else
-                                    postReply (reply "error" id [ "error" ==> messageOf (box e) ])
+                                    postReply (reply "error" id [ "error" ==> messageOf (box e) ]) [||]
                             with e2 ->
                                 JS.console.error e2
                         )
@@ -435,7 +465,7 @@ module Internal =
     let internal runLocal (def: WorkerDef<'Req, 'Res>) (req: 'Req) : JS.Promise<'Res> =
         let input =
             try
-                Ok(cloneLikeWorker req)
+                Ok(cloneLikeWorkerWith req (asTransferList (transferListOf (box req))))
             with e ->
                 Error e
 
@@ -451,7 +481,7 @@ module Internal =
             // The clone has to come before the catch so that a result that cannot be cloned is
             // normalized to a plain Error too.
             handled
-            |> Promise.map cloneLikeWorker
+            |> Promise.map (fun res -> cloneLikeWorkerWith res (asTransferList (transferListOf (box res))))
             |> Promise.catch (fun e -> raise (newError (messageOf (box e))))
 
     do installListener ()
@@ -681,7 +711,8 @@ type WebWorker =
                                             "id" ==> id
                                             "target" ==> def.Id
                                             "req" ==> req
-                                        ]
+                                        ],
+                                        Internal.transferListOf (box req)
                                     )
                                 with e ->
                                     pending.delete id |> ignore
@@ -723,6 +754,11 @@ type WebWorker =
 
     /// True for the rejection of a request that Terminate cancelled.
     static member isTerminated(error: exn) : bool = Internal.isTerminationError (box error)
+
+    /// Marks a request or a result so that the listed buffers move to the other side instead of being
+    /// copied. The sender's buffers are empty afterwards. Only an object can be marked.
+    static member transfer(value: 'T, transferables: obj[]) : 'T =
+        Internal.markTransfer value transferables
 
     /// Wraps a dispatch function so that one request runs at a time. A request that arrives
     /// while another runs waits, and replaces a request that was already waiting. onSettled
@@ -822,7 +858,8 @@ type WebWorker =
                                 "id" ==> 0
                                 "target" ==> def.Id
                                 "req" ==> req
-                            ]
+                            ],
+                            [||]
                         )
                     with _ ->
                         finish ()
