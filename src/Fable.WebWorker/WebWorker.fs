@@ -44,6 +44,30 @@ type WorkerClient<'Req, 'Res> = {
     mutable InWorker: bool
 }
 
+/// The state of the latest request. Both Ripple map operators and the Feliz result hook return it. The cases need
+/// the type name (WorkerResult.Loading), so a RemoteData type of your own with the same case names cannot shadow
+/// them.
+[<RequireQualifiedAccess>]
+type WorkerResult<'Res> =
+    /// A request is running and no result has loaded since the start or since the last failure.
+    | Loading
+    /// A newer request is running. The value is the last result that loaded.
+    | Reloading of 'Res
+    /// The latest request has finished.
+    | Loaded of 'Res
+    /// The latest request failed. The text is the message of the handler's error, or of the error that
+    /// cloning or posting the request threw. It is <unprintable error> when the value cannot be printed.
+    | Failed of string
+
+[<RequireQualifiedAccess>]
+module WorkerResult =
+    /// The state to show while a new request runs. It keeps the last loaded value.
+    let reloading (current: WorkerResult<'Res> option) : WorkerResult<'Res> =
+        match current with
+        | Some(WorkerResult.Loaded previous)
+        | Some(WorkerResult.Reloading previous) -> WorkerResult.Reloading previous
+        | _ -> WorkerResult.Loading
+
 /// Internals that the tests use. This module is not public API and may change in any release.
 module Internal =
 

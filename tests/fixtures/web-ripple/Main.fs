@@ -3,6 +3,7 @@ module Main
 open Fable.Ripple
 open Fable.Ripple.Dom
 open Fable.Ripple.WebWorker
+open Fable.WebWorker
 
 let describe (state: WorkerResult<AppWorker.Reply>) =
     match state with

@@ -13,3 +13,5 @@
 * Clone the request and the result on the main-thread path as a worker does, and reject a handler failure with a fresh plain `Error` that carries the message.
 * Add `WebWorker.errorMessage`, which returns the message of a rejection value and never throws.
 * `Terminate` rejects every pending request and every later `Dispatch` with an `AbortError`, for a client with a worker and for one on the main thread. Add `WebWorker.isTerminated`, which recognizes that rejection, and `WebWorker.terminationError`, which creates it.
+* Add `WorkerResult<'Res>` with the cases `Loading`, `Reloading`, `Loaded` and `Failed`. It is the state of the latest request, shared by the Ripple and Feliz packages.
+* Add `WorkerResult.reloading`, which returns the state to show while a new request runs and keeps the last loaded value.

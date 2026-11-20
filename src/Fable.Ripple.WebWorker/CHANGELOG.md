@@ -6,3 +6,4 @@
 * Add `Signal.WebWorker.mapLatest`, which works like `map` but keeps one request at the worker and lets a newer input replace a waiting one.
 * Format a rejection in `Signal.WebWorker.map` with `WebWorker.errorMessage`, so a value that cannot be printed gives `Failed` instead of leaving the state unchanged.
 * Ignore the rejection that `Terminate` gives in `Signal.WebWorker.map`, so disposing the scope leaves the state as it was instead of writing `Failed`.
+* `WorkerResult` is in the Fable.WebWorker package, so a file that uses its cases needs `open Fable.WebWorker`.

@@ -4,22 +4,6 @@ open Fable.Core
 open Fable.Ripple
 open Fable.WebWorker
 
-/// The state of the latest request of Signal.WebWorker.map and Signal.WebWorker.mapLatest.
-/// The cases need the type name (WorkerResult.Loading), so a RemoteData type of your own with the same case
-/// names cannot shadow them.
-[<RequireQualifiedAccess>]
-type WorkerResult<'Res> =
-    /// A request is running and no result has loaded since the start or since the last failure.
-    | Loading
-    /// A newer request is running. The value is the last result that loaded.
-    | Reloading of 'Res
-    /// The latest request has finished.
-    | Loaded of 'Res
-    /// The latest request failed. The text is the message of the handler's error. A request that could
-    /// not be cloned or a failing postMessage puts its own message here instead. It is
-    /// <unprintable error> when the value cannot be printed.
-    | Failed of string
-
 [<RequireQualifiedAccess>]
 module Signal =
 
@@ -51,12 +35,7 @@ module Signal =
                     generation.Value <- generation.Value + 1
                     let mine = generation.Value
 
-                    result.Value <-
-                        match result.Peek() with
-                        | WorkerResult.Loaded previous
-                        | WorkerResult.Reloading previous -> WorkerResult.Reloading previous
-                        | WorkerResult.Loading
-                        | WorkerResult.Failed _ -> WorkerResult.Loading
+                    result.Value <- WorkerResult.reloading (Some(result.Peek()))
 
                     // One callback for both outcomes. Writing the result flushes Ripple's scheduler, so
                     // with a separate error continuation a subscriber that throws would overwrite a
@@ -104,12 +83,7 @@ module Signal =
             request
             |> Fable.Ripple.Signal.subscribe (fun req ->
                 Fable.Ripple.Signal.untracked (fun () ->
-                    result.Value <-
-                        match result.Peek() with
-                        | WorkerResult.Loaded previous
-                        | WorkerResult.Reloading previous -> WorkerResult.Reloading previous
-                        | WorkerResult.Loading
-                        | WorkerResult.Failed _ -> WorkerResult.Loading
+                    result.Value <- WorkerResult.reloading (Some(result.Peek()))
 
                     send req
                 )

@@ -136,6 +136,32 @@ type WorkerInstance =
 
 A binding of the browser `Worker` class that declares the members the runtime uses. `postMessage` copies the message with the structured clone algorithm, `terminate` stops the worker at once, `onmessage` receives the messages the worker posts and `onerror` receives its script errors.
 
+## WorkerResult
+
+```fsharp
+[<RequireQualifiedAccess>]
+type WorkerResult<'Res> =
+    | Loading
+    | Reloading of 'Res
+    | Loaded of 'Res
+    | Failed of string
+```
+
+The state of the latest request, as both Ripple map operators and the Feliz result hook return it. The cases need the type name (`WorkerResult.Loading`), so a `RemoteData` type of your own with the same case names, as in Fable.Ripple's async data guide, cannot shadow them.
+
+* `WorkerResult.Loading` means a request is running and no result has loaded since the start or since the last failure.
+* `WorkerResult.Reloading` carries the last result that loaded while a newer request runs.
+* `WorkerResult.Loaded` carries the result of the latest request, which has finished.
+* `WorkerResult.Failed` carries the message of the error, or the text of any other rejection value.
+
+### WorkerResult.reloading
+
+```fsharp
+WorkerResult.reloading: WorkerResult<'Res> option -> WorkerResult<'Res>
+```
+
+The state to show while a new request runs, which keeps the last loaded value: `Some(WorkerResult.Loaded x)` and `Some(WorkerResult.Reloading x)` give `WorkerResult.Reloading x`, and anything else gives `WorkerResult.Loading`.
+
 ## Fable.WebWorker.Internal
 
 The module `Internal` is public for the tests and is not part of the supported API. It may change in any release.

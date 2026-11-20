@@ -603,8 +603,9 @@ describe("web-ripple", () => {
       const workerFile = built.dist.find((f) => /^assets\/App\.worker-[\w-]+\.js$/.test(f));
       expect(workerFile, built.dist.join("\n")).toBeDefined();
       const worker = built.read(workerFile);
-      // Member names of Fable.Ripple's reactive nodes, and a case name of Fable.Ripple.WebWorker.
-      const markers = ["FirstObserver", "DeadObservers", "EffectFn", "Reloading"];
+      // Member names of Fable.Ripple's reactive nodes. WorkerResult.Reloading is no marker: the worker
+      // imports the core package, so that class is in the worker chunk without Fable.Ripple.
+      const markers = ["FirstObserver", "DeadObservers", "EffectFn"];
       // The markers have to occur in the main chunk, or their absence from the worker chunk proves nothing.
       const mainFiles = built.dist.filter((f) => /^assets\/index-[\w-]+\.js$/.test(f));
       expect(mainFiles, built.dist.join("\n")).toHaveLength(1);

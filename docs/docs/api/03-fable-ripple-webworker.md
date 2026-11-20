@@ -2,28 +2,12 @@
 title: Fable.Ripple.WebWorker
 sidebar_position: 3
 slug: fable-ripple-webworker
-description: Signal.WebWorker.start, Signal.WebWorker.map and WorkerResult.
+description: Signal.WebWorker.start, Signal.WebWorker.map and Signal.WebWorker.mapLatest.
 ---
 
 Namespace `Fable.Ripple.WebWorker`. It needs `Fable.WebWorker` and `Fable.Ripple`. `Signal.WebWorker` merges into Fable.Ripple's `Signal` module: with both namespaces open, `Signal.map` and `Signal.WebWorker.map` resolve.
 
-## WorkerResult
-
-```fsharp
-[<RequireQualifiedAccess>]
-type WorkerResult<'Res> =
-    | Loading
-    | Reloading of 'Res
-    | Loaded of 'Res
-    | Failed of string
-```
-
-The state of the latest request of `Signal.WebWorker.map`. The cases need the type name (`WorkerResult.Loading`), so a `RemoteData` type of your own with the same case names, as in Fable.Ripple's async data guide, cannot shadow them.
-
-* `WorkerResult.Loading`: a request is running and no result has loaded since the start or since the last failure.
-* `WorkerResult.Reloading`: a newer request is running. The value is the last result that loaded.
-* `WorkerResult.Loaded`: the latest request has finished.
-* `WorkerResult.Failed`: the latest request failed. The text is the message of the error, or the text of any other rejection value.
+[`WorkerResult`](/api/fable-webworker#workerresult) is in the core package.
 
 ## Signal.WebWorker.start
 
