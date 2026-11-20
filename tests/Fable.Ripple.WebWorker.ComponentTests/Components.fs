@@ -178,7 +178,70 @@ let private mapUnprintable () : DomItem =
 
     Html.div [ output "state" (fun () -> describe state.Value) ]
 
+let private mapLatestRequest () : DomItem =
+    let request = Var.create { Value = 1 }
+    let send (value: int) = request.Value <- { Value = value }
+    let state = request |> Signal.WebWorker.mapLatest Worker
+
+    Html.div [
+        button "send-4" (fun () -> send 4)
+        button "send-5" (fun () -> send 5)
+        button "send-6" (fun () -> send 6)
+        button "release-oldest" releaseOldest
+        output "state" (fun () -> describe state.Value)
+        count "replies" replies
+        count "pending" pending
+    ]
+
+/// Handler calls of the main-thread definition below, and the requests it has not answered yet.
+let private localCalls = Var.create 0
+let private localPending = ResizeArray<string -> unit>()
+
+/// A main-thread definition whose handler answers only when a button releases it.
+let private Local: WorkerDef<Request, string> = {
+    Worker with
+        Ctor = None
+        Handle =
+            fun req ->
+                localCalls.Value <- localCalls.Peek() + 1
+                Promise.create (fun resolve _ -> localPending.Add(fun text -> resolve $"{text} {req.Value}"))
+}
+
+let private mapLatestScope () : DomItem =
+    let visible = Var.create true
+    let request = Var.create { Value = 1 }
+    let observed = ref None
+
+    Html.div [
+        button "hide" (fun () -> visible.Value <- false)
+        button "send-2" (fun () -> request.Value <- { Value = 2 })
+        button
+            "release-local"
+            (fun () ->
+                if localPending.Count > 0 then
+                    localPending[0] "result"
+                    localPending.RemoveAt 0
+            )
+        Html.show (
+            visible,
+            fun () ->
+                observed.Value <- Some(request |> Signal.WebWorker.mapLatest Local)
+                Html.p [ Html.text "mounted" ]
+        )
+        button
+            "read-state"
+            (fun () ->
+                match observed.Value with
+                | Some state -> lastState.Value <- describe state.Value
+                | None -> ()
+            )
+        output "last-state" (fun () -> lastState.Value)
+        count "handler-calls" localCalls
+    ]
+
 register ("StartScope", startScope)
 register ("MapRequest", mapRequest)
 register ("MapScope", mapScope)
+register ("MapLatestRequest", mapLatestRequest)
+register ("MapLatestScope", mapLatestScope)
 register ("MapUnprintable", mapUnprintable)

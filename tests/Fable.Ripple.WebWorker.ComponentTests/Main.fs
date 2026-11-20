@@ -89,6 +89,40 @@ let main _ =
                 )
 
                 testComponent (
+                    "mapLatest sends only the first and the newest input of a burst",
+                    "MapLatestRequest",
+                    fun root -> promise {
+                        do! click (root.locator "#send-4")
+                        do! click (root.locator "#send-5")
+                        do! click (root.locator "#send-6")
+                        do! assertLocator (root.locator "#pending") (haveText "1")
+                        do! assertLocator (state root) (haveText "Loading")
+                        do! click (root.locator "#release-oldest")
+                        // The reply to the initial request is dropped and request 6 is posted next.
+                        do! assertLocator (root.locator "#replies") (haveText "1")
+                        do! assertLocator (root.locator "#pending") (haveText "1")
+                        do! assertLocator (state root) (haveText "Loading")
+                        do! click (root.locator "#release-oldest")
+                        do! assertLocator (root.locator "#replies") (haveText "2")
+                        do! assertLocator (state root) (haveText "Loaded result 6")
+                    }
+                )
+
+                testComponent (
+                    "mapLatest runs no handler for a waiting input after the scope is disposed",
+                    "MapLatestScope",
+                    fun root -> promise {
+                        do! assertLocator (root.locator "#handler-calls") (haveText "1")
+                        do! click (root.locator "#send-2")
+                        do! click (root.locator "#hide")
+                        do! click (root.locator "#release-local")
+                        do! click (root.locator "#read-state")
+                        do! assertLocator (root.locator "#handler-calls") (haveText "1")
+                        do! assertLocator (root.locator "#last-state") (haveText "Loading")
+                    }
+                )
+
+                testComponent (
                     "a rejection value that cannot be printed gives Failed instead of staying at Loading",
                     "MapUnprintable",
                     fun root -> promise { do! assertLocator (state root) (haveText "Failed <unprintable error>") }

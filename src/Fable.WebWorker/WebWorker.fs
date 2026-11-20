@@ -705,6 +705,41 @@ type WebWorker =
     /// True for the rejection of a request that Terminate cancelled.
     static member isTerminated(error: exn) : bool = Internal.isTerminationError (box error)
 
+    /// Wraps a dispatch function so that one request runs at a time. A request that arrives
+    /// while another runs waits, and replaces a request that was already waiting. onSettled
+    /// gets the outcome of a request only when no newer one is waiting.
+    static member latestOnly(dispatch: 'Req -> JS.Promise<'Res>, onSettled: Result<'Res, exn> -> unit) : 'Req -> unit =
+        let running = ref false
+        let waiting = ref (None: 'Req option)
+
+        let rec send (req: 'Req) =
+            running.Value <- true
+
+            // Do not check for termination here. Starting the waiting request lets a consumer with a
+            // replacement client re-route it, and without one the terminated client rejects it.
+            let settle (outcome: Result<'Res, exn>) =
+                match waiting.Value with
+                | Some next ->
+                    waiting.Value <- None
+                    send next
+                | None ->
+                    running.Value <- false
+                    onSettled outcome
+
+            let started =
+                try
+                    dispatch req
+                with e ->
+                    Promise.reject e
+
+            started |> Promise.result |> Promise.iter settle
+
+        fun req ->
+            if running.Value then
+                waiting.Value <- Some req
+            else
+                send req
+
     /// Starts the worker of a definition once, sends it one request and terminates it. The returned
     /// promise resolves and never rejects. It resolves after the first reply, after a script error, when
     /// the constructor throws, after the timeout (60 seconds by default), and at once when the

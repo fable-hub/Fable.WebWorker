@@ -9,6 +9,7 @@
 * Add `WebWorker.start`, which starts the worker and falls back to the main thread when the worker cannot answer.
 * Add `WebWorker.isWorkerScope`, which is true inside a dedicated worker.
 * Add `WebWorker.warmUp`, which starts a worker once to load its script early.
+* Add `WebWorker.latestOnly`, which wraps a dispatch function so that one request runs at a time and a newer waiting request replaces an older one.
 * Clone the request and the result on the main-thread path as a worker does, and reject a handler failure with a fresh plain `Error` that carries the message.
 * Add `WebWorker.errorMessage`, which returns the message of a rejection value and never throws.
 * `Terminate` rejects every pending request and every later `Dispatch` with an `AbortError`, for a client with a worker and for one on the main thread. Add `WebWorker.isTerminated`, which recognizes that rejection, and `WebWorker.terminationError`, which creates it.

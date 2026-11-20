@@ -31,6 +31,7 @@ Click Slow and then Fast within two seconds. The state shows Reloading, then the
 * `WorkerResult` has four cases, always qualified: `WorkerResult.Loading`, `WorkerResult.Reloading`, `WorkerResult.Loaded` and `WorkerResult.Failed` ([why](/api/fable-ripple-webworker#workerresult)).
 * A new request while one runs gives `WorkerResult.Reloading` with the last result that loaded. After a failure there is no last result, so the next request gives `WorkerResult.Loading`. Press Negative, then Fast.
 * A request that a newer one overtook still runs to the end in the worker. The signal drops its result.
+* `Signal.WebWorker.mapLatest` takes the same arguments and keeps one request at the worker. Inputs that arrive meanwhile wait, and only the newest one starts when the active request settles. Use it when a worker should not queue work for superseded inputs. This demo uses `map`.
 * The worker lives as long as the scope that called `map` or `start`. `Html.mount` opens a scope for the whole view, and `Html.show` opens one per branch. When the branch goes, `Signal.WebWorker.start` terminates its worker through `Signal.onCleanup`. The Mount or unmount button toggles the section that calls `start`.
 * `start` returns the same client as `WebWorker.start`, so `Dispatch` and `InWorker` are available.
 

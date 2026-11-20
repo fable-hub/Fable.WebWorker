@@ -76,3 +76,44 @@ module Signal =
             |> ignore
 
             result.Signal
+
+        /// Like map, but at most one request is at the worker at a time. An input that arrives while a
+        /// request runs waits, and a newer input replaces it, so only the latest input that arrives
+        /// during one request is sent. A handler that finishes between inputs receives every input. The
+        /// state follows the same transitions as map, and the outcome of an overtaken input never shows.
+        ///
+        /// A waiting input starts when the active request settles, and never if that request never
+        /// settles. Use map when every input must reach the worker at once.
+        let mapLatest (def: WorkerDef<'Req, 'Res>) (request: Signal<'Req>) : Signal<WorkerResult<'Res>> =
+            let client = start def
+            let result = Var.create WorkerResult.Loading
+
+            // No disposal guard. Signal.onCleanup terminates the client, so a waiting request that starts
+            // after disposal rejects without running a handler, and that error is dropped below.
+            let send =
+                Fable.WebWorker.WebWorker.latestOnly (
+                    client.Dispatch,
+                    fun outcome ->
+                        match outcome with
+                        | Ok res -> result.Value <- WorkerResult.Loaded res
+                        | Error e ->
+                            if not (Fable.WebWorker.WebWorker.isTerminated e) then
+                                result.Value <- WorkerResult.Failed(Fable.WebWorker.WebWorker.errorMessage e)
+                )
+
+            request
+            |> Fable.Ripple.Signal.subscribe (fun req ->
+                Fable.Ripple.Signal.untracked (fun () ->
+                    result.Value <-
+                        match result.Peek() with
+                        | WorkerResult.Loaded previous
+                        | WorkerResult.Reloading previous -> WorkerResult.Reloading previous
+                        | WorkerResult.Loading
+                        | WorkerResult.Failed _ -> WorkerResult.Loading
+
+                    send req
+                )
+            )
+            |> ignore
+
+            result.Signal

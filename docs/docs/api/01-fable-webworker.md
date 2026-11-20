@@ -71,6 +71,19 @@ static member terminationError: unit -> exn
 
 The rejection that `Terminate` uses, a `DOMException` named `AbortError`. An integration that cancels a request itself rejects its own caller's promise with it, so that `isTerminated` recognizes the cancellation. Throwing it in a handler does not work: the runtime replaces a handler's error with a fresh plain `Error`, so the message survives but `isTerminated` returns false.
 
+### latestOnly
+
+```fsharp
+static member latestOnly:
+    dispatch: ('Req -> JS.Promise<'Res>) * onSettled: (Result<'Res, exn> -> unit) -> ('Req -> unit)
+```
+
+Wraps a dispatch function such as `client.Dispatch` so that one request runs at a time. A request that arrives while another runs waits, replaces one that was already waiting, and starts when the running request settles. Of the requests that arrive during one run, only the latest is therefore sent. When each request finishes before the next arrives, every one is sent.
+
+`onSettled` gets the outcome of a request as `Ok` or `Error`, unless a newer request is waiting, so it never reports an overtaken request. A dispatch function that throws synchronously also gives `Error`. If the running request never settles, the waiting one never starts.
+
+The wrapper does not check for termination. After `Terminate`, a waiting request still starts, the client rejects it, and `onSettled` gets that rejection. Filter it with `isTerminated`.
+
 ### warmUp
 
 ```fsharp

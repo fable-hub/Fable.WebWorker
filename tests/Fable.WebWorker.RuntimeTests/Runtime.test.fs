@@ -115,6 +115,38 @@ let counted (calls: int ref) (f: int -> int) : int -> JS.Promise<int> =
         calls.Value <- calls.Value + 1
         Promise.lift (f x)
 
+/// A dispatch function that waits for the test to settle each call.
+type Manual = {
+    Dispatch: int -> JS.Promise<int>
+    Seen: ResizeArray<int>
+    Resolvers: ResizeArray<int -> unit>
+    Rejecters: ResizeArray<exn -> unit>
+}
+
+let manual () : Manual =
+    let seen = ResizeArray<int>()
+    let resolvers = ResizeArray<int -> unit>()
+    let rejecters = ResizeArray<exn -> unit>()
+
+    let dispatch (req: int) =
+        seen.Add req
+
+        Promise.create (fun resolve reject ->
+            resolvers.Add resolve
+            rejecters.Add reject
+        )
+
+    {
+        Dispatch = dispatch
+        Seen = seen
+        Resolvers = resolvers
+        Rejecters = rejecters
+    }
+
+/// Lets the promise callbacks that are already queued run.
+let flush () : JS.Promise<unit> =
+    Promise.create (fun resolve _ -> JS.setTimeout resolve 0 |> ignore)
+
 describe
     "Fable.WebWorker runtime"
     (fun () ->
@@ -918,5 +950,126 @@ describe
                 let! result = pending
                 expect((result: obj)).toBe(box 2)
                 expect(same seen.Value request).toBe false
+            })
+    )
+
+describe
+    "WebWorker.latestOnly"
+    (fun () ->
+        testAsync
+            "a single request is dispatched at once and its result is reported"
+            (fun () -> promise {
+                let m = manual ()
+                let settled = ResizeArray<Result<int, exn>>()
+                let send = WebWorker.latestOnly (m.Dispatch, settled.Add)
+                send 1
+                expect(m.Seen.Count).toBe 1
+                m.Resolvers[0] 10
+                do! flush ()
+                expect(settled.Count).toBe 1
+                expect((settled[0] = Ok 10)).toBe true
+            })
+
+        testAsync
+            "three requests while the first runs dispatch the first and the third and report once"
+            (fun () -> promise {
+                let m = manual ()
+                let settled = ResizeArray<Result<int, exn>>()
+                let send = WebWorker.latestOnly (m.Dispatch, settled.Add)
+                send 1
+                send 2
+                send 3
+                expect(m.Seen.Count).toBe 1
+                m.Resolvers[0] 10
+                do! flush ()
+                expect(m.Seen.Count).toBe 2
+                expect(m.Seen[1]).toBe 3
+                expect(settled.Count).toBe 0
+                m.Resolvers[1] 30
+                do! flush ()
+                expect(settled.Count).toBe 1
+                expect((settled[0] = Ok 30)).toBe true
+            })
+
+        testAsync
+            "a rejection of the running request with one waiting is not reported and the waiting one runs"
+            (fun () -> promise {
+                let m = manual ()
+                let settled = ResizeArray<Result<int, exn>>()
+                let send = WebWorker.latestOnly (m.Dispatch, settled.Add)
+                send 1
+                send 2
+                m.Rejecters[0](exn "first")
+                do! flush ()
+                expect(settled.Count).toBe 0
+                expect(m.Seen.Count).toBe 2
+                expect(m.Seen[1]).toBe 2
+            })
+
+        testAsync
+            "a rejection with nothing waiting is reported as Error"
+            (fun () -> promise {
+                let m = manual ()
+                let settled = ResizeArray<Result<int, exn>>()
+                let send = WebWorker.latestOnly (m.Dispatch, settled.Add)
+                send 1
+                m.Rejecters[0](exn "boom")
+                do! flush ()
+                expect(settled.Count).toBe 1
+
+                match settled[0] with
+                | Error e -> expect(WebWorker.errorMessage e).toBe "boom"
+                | Ok _ -> failwith "expected Error"
+            })
+
+        testAsync
+            "a dispatch function that throws is reported as Error and the next request still runs"
+            (fun () -> promise {
+                let seen = ResizeArray<int>()
+                let settled = ResizeArray<Result<int, exn>>()
+
+                let dispatch (req: int) : JS.Promise<int> =
+                    seen.Add req
+
+                    if req = 1 then failwith "sync" else Promise.lift req
+
+                let send = WebWorker.latestOnly (dispatch, settled.Add)
+                send 1
+                do! flush ()
+                expect(settled.Count).toBe 1
+                expect(settled[0].IsError).toBe true
+                send 2
+                do! flush ()
+                expect(seen.Count).toBe 2
+                expect(settled.Count).toBe 2
+                expect((settled[1] = Ok 2)).toBe true
+            })
+
+        testAsync
+            "an unreported settlement releases the slot for the next request"
+            (fun () -> promise {
+                let seen = ResizeArray<int>()
+                let settled = ResizeArray<Result<int, exn>>()
+                let release = ref ignore
+
+                let dispatch (req: int) : JS.Promise<int> =
+                    seen.Add req
+
+                    if req = 1 then
+                        Promise.create (fun _ reject -> release.Value <- (fun () -> reject (exn "first")))
+                    else
+                        Promise.reject (exn "dead")
+
+                let send = WebWorker.latestOnly (dispatch, settled.Add)
+                send 1
+                send 2
+                release.Value()
+                do! flush ()
+                // Request 2 rejected, nothing was waiting, so it is reported and the flag is free.
+                expect(settled.Count).toBe 1
+                send 3
+                do! flush ()
+                expect(List.ofSeq seen = [ 1; 2; 3 ]).toBe true
+                expect(settled.Count).toBe 2
             })
     )

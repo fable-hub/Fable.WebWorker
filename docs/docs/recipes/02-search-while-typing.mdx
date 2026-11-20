@@ -28,6 +28,7 @@ A text box filters a list of 200,000 product names. Each keystroke sends the tex
 * One worker runs a synchronous handler for one request at a time and answers in request order. An answer is stale when a newer keystroke arrived before it came back, which fast typing causes. A handler that awaits, a main-thread fallback or several workers can also answer out of order. The checkbox makes the handler wait a random time before it replies, so answers overtake each other and the dropped counter rises.
 * The check hides stale answers. It does not stop the work for them. [Cancel a job](/recipes/cancel) shows how to stop a job.
 * [`Signal.WebWorker.map`](/recipes/ripple-component) of Fable.Ripple keeps a generation counter like this one and drops the results of overtaken requests, so a signal of the query text needs no check of its own.
+* Ripple readers can use [`Signal.WebWorker.mapLatest`](/api/fable-ripple-webworker#signalwebworkermaplatest), which keeps one request at the worker and replaces a waiting one with the newest input. Feliz readers can wrap their own dispatch in [`WebWorker.latestOnly`](/api/fable-webworker#latestonly). While a request is still running when the next keystroke arrives, both send fewer requests than there are keystrokes, so the number of worker posts and the number of keystrokes differ. A handler that finishes between keystrokes receives every one. This demo posts on every keystroke and does not use either.
 
 ## Watch out
 
