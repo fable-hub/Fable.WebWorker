@@ -28,31 +28,66 @@ let wait (ms: int) : JS.Promise<unit> = jsNative
 type Calls = {
     Constructed: int ref
     Terminated: int ref
+    /// Every message the stub worker received, in order.
+    Posted: ResizeArray<obj>
+    /// How often the handler ran on the main thread.
+    Handled: int ref
+    /// Replies to the recorded request with this id, as the worker would. The arguments are the id and the result.
+    Answer: int -> int -> unit
 }
 
 /// A definition whose constructor is a function with a workerId property, as the compiler plugin
 /// would emit it. The worker it returns only records the calls.
 let definition (id: string) : WorkerDef<int, int> * Calls =
+    let constructed = ref 0
+    let terminated = ref 0
+    let posted = ResizeArray<obj>()
+    let handled = ref 0
+    let worker = ref null
+
     let calls = {
-        Constructed = ref 0
-        Terminated = ref 0
+        Constructed = constructed
+        Terminated = terminated
+        Posted = posted
+        Handled = handled
+        Answer =
+            fun id res ->
+                let onmessage: obj -> unit = worker.Value?onmessage
+
+                onmessage (
+                    createObj [
+                        "data"
+                        ==> createObj [
+                            "fableWebWorker" ==> Internal.protocolVersion
+                            "id" ==> id
+                            "kind" ==> "ok"
+                            "res" ==> res
+                        ]
+                    ]
+                )
     }
 
     let ctor () =
-        calls.Constructed.Value <- calls.Constructed.Value + 1
+        constructed.Value <- constructed.Value + 1
 
-        unbox<WorkerInstance>(
+        worker.Value <-
             createObj [
-                "postMessage" ==> (fun (_: obj) -> ())
-                "terminate" ==> (fun () -> calls.Terminated.Value <- calls.Terminated.Value + 1)
+                "postMessage" ==> (fun (m: obj) -> posted.Add m)
+                "terminate" ==> (fun () -> terminated.Value <- terminated.Value + 1)
                 "onmessage" ==> null
                 "onerror" ==> null
             ]
-        )
+
+        unbox<WorkerInstance> worker.Value
 
     let boxed = box ctor
     boxed?workerId <- id
-    WebWorker.define ((fun (x: int) -> Promise.lift (x * 2)), unbox<unit -> WorkerInstance> boxed), calls
+
+    let handle (x: int) =
+        handled.Value <- handled.Value + 1
+        Promise.lift (x * 2)
+
+    WebWorker.define (handle, unbox<unit -> WorkerInstance> boxed), calls
 
 /// Hands the dispatch function of every render to the test.
 [<ReactComponent>]
@@ -80,6 +115,32 @@ let LayoutProbe (def: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
     let _, dispatch = React.useWebWorker def
     React.useLayoutEffect ((fun () -> capture (dispatch 21)), [| box dispatch |])
     Html.none
+
+/// Dispatches during the first render with the first definition, then switches to the second one with a
+/// state update during render. React rerenders at once, so the passive effect only ever sees the second.
+[<ReactComponent>]
+let SwitchingProbe (first: WorkerDef<int, int>, second: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
+    let switched, setSwitched = React.useState false
+    let started = React.useRef false
+    let _, dispatch = React.useWebWorker (if switched then second else first)
+
+    if not started.current then
+        started.current <- true
+        capture (dispatch 20)
+        setSwitched true
+
+    Html.none
+
+/// Calls dispatch from its own passive effect. A child effect runs before the effect of its parent.
+[<ReactComponent>]
+let Child (dispatch: int -> JS.Promise<int>, capture: JS.Promise<int> -> unit) =
+    React.useEffect ((fun () -> capture (dispatch 22)), [||])
+    Html.none
+
+[<ReactComponent>]
+let ParentProbe (def: WorkerDef<int, int>, capture: JS.Promise<int> -> unit) =
+    let _, dispatch = React.useWebWorker def
+    Child(dispatch, capture)
 
 describe
     "React.useWebWorker"
@@ -150,7 +211,7 @@ describe
             })
 
         testAsync
-            "a dispatch from a layout effect after the definition changed runs on the main thread"
+            "a dispatch from a layout effect after the definition changed goes to the new worker"
             (fun () -> promise {
                 installWorkerGlobal ()
                 let first, firstCalls = definition "e1"
@@ -161,11 +222,75 @@ describe
                 rendered.rerender (LayoutProbe(second, results.Add))
 
                 expect(results.Count).toBe 2
-                let! result = results.[1]
-                expect(result).toBe 42
+                expect(firstCalls.Posted.Count).toBe 1
+                expect(secondCalls.Posted.Count).toBe 1
+                expect(firstCalls.Handled.Value + secondCalls.Handled.Value).toBe 0
                 expect(firstCalls.Constructed.Value).toBe 1
                 expect(firstCalls.Terminated.Value).toBe 1
                 expect(secondCalls.Constructed.Value).toBe 1
                 expect(secondCalls.Terminated.Value).toBe 0
+            })
+
+        test
+            "a dispatch from a child effect goes to the worker"
+            (fun () ->
+                installWorkerGlobal ()
+                let def, calls = definition "c1"
+                let results = ResizeArray<JS.Promise<int>>()
+
+                render (ParentProbe(def, results.Add)) |> ignore
+
+                expect(results.Count).toBe 1
+                expect(calls.Posted.Count).toBe 1
+                expect(calls.Handled.Value).toBe 0
+            )
+
+        test
+            "a dispatch during the first render is posted after the effect"
+            (fun () ->
+                installWorkerGlobal ()
+                let def, calls = definition "r1"
+                let results = ResizeArray<JS.Promise<int>>()
+
+                render (EarlyProbe(def, results.Add)) |> ignore
+
+                expect(results.Count).toBe 1
+                expect(calls.Constructed.Value).toBe 1
+                expect(calls.Posted.Count).toBe 1
+                expect(calls.Handled.Value).toBe 0
+            )
+
+        testAsync
+            "a queued request for a replaced definition is never posted and never settles"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                let first, firstCalls = definition "q1"
+                let second, secondCalls = definition "q2"
+                let results = ResizeArray<JS.Promise<int>>()
+
+                render (SwitchingProbe(first, second, results.Add)) |> ignore
+
+                expect(firstCalls.Posted.Count).toBe 0
+                expect(secondCalls.Posted.Count).toBe 0
+                expect(firstCalls.Handled.Value + secondCalls.Handled.Value).toBe 0
+                let! outcome = outcomeWithin results.[0] 50
+                expect(outcome).toBe "pending"
+            })
+
+        testAsync
+            "a queued request that is flushed and then unmounted does not reject"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                countUnhandledRejections ()
+                let def, calls = definition "f1"
+                let results = ResizeArray<JS.Promise<int>>()
+
+                let rendered = render (EarlyProbe(def, results.Add))
+                expect(calls.Posted.Count).toBe 1
+                rendered.unmount ()
+                let! outcome = outcomeWithin results.[0] 50
+                do! wait 20
+                expect(outcome).toBe "pending"
+                expect(unhandledRejections ()).toBe 0
             })
     )

@@ -4,6 +4,25 @@ open Fable.Core
 open Feliz
 open Fable.WebWorker
 
+/// Sends one request from its own passive effect and records the reply under the tag "child". A child effect
+/// runs before the effect of its parent, so the hook has not started the worker yet.
+[<ReactComponent>]
+let ChildRequester (dispatch: int -> JS.Promise<AppWorker.Reply>) =
+    React.useEffect (
+        (fun () ->
+            dispatch 5
+            |> Promise.iter (fun reply ->
+                Report.record "child" {|
+                    value = reply.value
+                    handlerInWorker = reply.inWorker
+                |}
+            )
+        ),
+        [||]
+    )
+
+    Html.none
+
 /// Starts the worker of the definition, sends one request for it and records the reply under the tag.
 [<ReactComponent>]
 let Requester (def: WorkerDef<int, AppWorker.Reply>) =
@@ -22,7 +41,7 @@ let Requester (def: WorkerDef<int, AppWorker.Reply>) =
         [| box dispatch |]
     )
 
-    Html.none
+    ChildRequester dispatch
 
 [<ReactComponent>]
 let App () =

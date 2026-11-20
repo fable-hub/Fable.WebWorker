@@ -26,7 +26,7 @@ A component needs a worker for as long as it is on the screen and no longer. The
 * The hook starts the worker in an effect, so it starts after the first render. On unmount, or when `def` is another value, it calls `Terminate` on the client and the effect starts a new one for the new definition. Open the Threads pane of the browser devtools to watch the workers come and go.
 * `HookDemo` picks between the module-level values `Toggle.Double` and `Toggle.Square` with an `if`, so the worker survives rerenders and changes only on a switch.
 * `dispatch` is memoized on `def`. The counter under the buttons reads 1 after the mount, stays there after Rerender, and grows by one with each switch. It is safe in the dependency array of your own effects.
-* A request sent before the effect has started the worker for the current `def` runs the handler on the main thread: a call during render, or from a layout effect of the first render. The same holds after the client fell back. Send requests from event handlers and effects.
+* A request sent before the effect has started the worker for the current `def` is queued and posted once the effect runs. It can come from render, from a layout effect of the first render, or from a child's effect, which React runs before its parent's. A request queued for a `def` that was replaced before its effect ran is dropped and never settles.
 * `Terminate` rejects the requests that are still pending. The function the hook returns swallows that one rejection, so a `Promise.iter` that sets state never runs for a component that unmounted first. Other errors still reject.
 
 ## Watch out

@@ -457,12 +457,20 @@ describe("web-hook", () => {
     withChromium(async (tools) => {
       const { page } = tools;
       await page.addInitScript(spyOnWorkers);
-      const { results } = await openPage(tools, url);
+      await openPage(tools, url);
       const counts = () => page.evaluate(() => ({ ...globalThis.__workers }));
       const waitForCount = (counter, value) =>
         page.waitForFunction(([c, v]) => globalThis.__workers[c] >= v, [counter, value], { timeout: 20_000 });
 
-      expect(results.first).toEqual({ value: 42, handlerInWorker: true });
+      // The page records two replies under separate keys, and openPage returns as soon as the first key
+      // appears, so wait for both before reading them.
+      await page.waitForFunction(() => globalThis.__results.first !== undefined && globalThis.__results.child !== undefined, null, {
+        timeout: 20_000,
+      });
+      const published = await page.evaluate(() => globalThis.__results);
+      expect(published.first).toEqual({ value: 42, handlerInWorker: true });
+      // The child dispatches from its passive effect, which runs before the effect that starts the worker.
+      expect(published.child).toEqual({ value: 6, handlerInWorker: true });
       expect(await counts()).toEqual({ constructed: 1, terminated: 0 });
 
       await page.click("#switch");
