@@ -39,9 +39,9 @@ type WorkerClient<'Req, 'Res> = {
     /// handler, also on a main-thread client. A request whose handler already runs on the main
     /// thread cannot be cancelled and settles normally. A second call does nothing.
     Terminate: unit -> unit
-    /// True while requests go to a worker. The runtime sets it to false when it falls
-    /// back to the main thread and when Terminate runs.
-    mutable InWorker: bool
+    /// Returns true while requests go to a worker, and false after a fallback to the main thread or
+    /// after Terminate.
+    InWorker: unit -> bool
 }
 
 /// The state of the latest request. Both Ripple map operators and the Feliz result hook return it. The cases need
@@ -520,7 +520,7 @@ type WebWorker =
                     else
                         local req
             Terminate = fun () -> localTerminated.Value <- true
-            InWorker = false
+            InWorker = fun () -> false
         }
 
         let entry =
@@ -571,11 +571,9 @@ type WebWorker =
                     let terminated = ref false
                     let pending: Internal.JsMap<int, Internal.Pending<'Req, 'Res>> = Internal.newMap ()
                     let nextId = ref 0
-                    let clientRef = ref Unchecked.defaultof<WorkerClient<'Req, 'Res>>
 
                     let detach () =
                         inWorker.Value <- false
-                        clientRef.Value.InWorker <- false
                         w.onmessage <- fun _ -> ()
                         w.onerror <- fun _ -> ()
 
@@ -704,14 +702,11 @@ type WebWorker =
                         for p in snapshot do
                             p.Reject(Internal.newTerminationError ())
 
-                    let client = {
+                    {
                         Dispatch = dispatch
                         Terminate = terminate
-                        InWorker = true
+                        InWorker = fun () -> inWorker.Value
                     }
-
-                    clientRef.Value <- client
-                    client
 
     /// Returns true inside a dedicated worker.
     static member isWorkerScope() : bool = Internal.inWorkerScope ()

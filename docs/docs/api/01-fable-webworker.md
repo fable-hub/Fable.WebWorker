@@ -114,14 +114,14 @@ A worker definition, created by `WebWorker.define`. `Id` is the ID the plugin de
 type WorkerClient<'Req, 'Res> =
     { Dispatch: 'Req -> JS.Promise<'Res>
       Terminate: unit -> unit
-      mutable InWorker: bool }
+      InWorker: unit -> bool }
 ```
 
 The result of `WebWorker.start`.
 
 * `Dispatch req` sends one request and returns a promise of the result. It rejects when the handler throws or rejects and when the request cannot be cloned ([rejections](/guides/fallback-and-errors#rejections)). A result that cannot be cloned rejects with a fresh plain `Error` that carries the message. A fallback never rejects.
 * `Terminate ()` stops the worker and rejects every request still pending there with the [termination error](#terminationerror). Every later `Dispatch` rejects with it too and runs no handler, also on a main-thread client. A request whose handler already runs on the main thread cannot be cancelled and settles normally. A second call does nothing.
-* `InWorker` is true while requests go to a worker. The runtime sets it to false after a fallback and when `Terminate` runs. A client that runs on the main thread from the start has it false.
+* `InWorker ()` returns true while requests go to a worker, and false after a fallback or `Terminate`. On a client that runs on the main thread from the start it always returns false.
 
 ## WorkerInstance
 

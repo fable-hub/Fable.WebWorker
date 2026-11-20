@@ -47,7 +47,7 @@ let private started () =
             (fun () ->
                 client.Dispatch {| label = "ping"; ms = 0 |}
                 |> Promise.iter (fun r ->
-                    reply.Value <- $"{r.label}: handler in a worker: {r.inWorker}, InWorker: {client.InWorker}"
+                    reply.Value <- $"{r.label}: handler in a worker: {r.inWorker}, InWorker: {client.InWorker()}"
                 )
             )
         Html.p [ Html.text (fun () -> reply.Value) ]

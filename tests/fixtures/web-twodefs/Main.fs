@@ -9,7 +9,7 @@ let describe (def: WorkerDef<int, Probe.Reply>) (client: WorkerClient<int, Probe
     value = reply.value
     handlerInWorker = reply.inWorker
     name = reply.name
-    clientInWorker = client.InWorker
+    clientInWorker = client.InWorker()
 |}
 
 // Each client sends its request right after start. Everything starts before anything is awaited.

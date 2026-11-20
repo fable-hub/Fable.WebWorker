@@ -168,7 +168,7 @@ let countingWorker () =
                 client.Dispatch 1000
                 |> Promise.iter (fun r ->
                     reply.Value <-
-                        $"{r.count} primes, handler in a worker: {r.inWorker}, client.InWorker: {client.InWorker}"
+                        $"{r.count} primes, handler in a worker: {r.inWorker}, client.InWorker(): {client.InWorker()}"
                 )
             )
         resultArea (fun () -> reply.Value)

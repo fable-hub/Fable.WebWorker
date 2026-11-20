@@ -76,7 +76,7 @@ export function installDriver() {
     report(def, client, obs, tracked) {
       return {
         id: def.Id,
-        inWorker: client.InWorker,
+        inWorker: client.InWorker(),
         results: tracked.map((t) => ({
           state: t.state,
           value: t.value,

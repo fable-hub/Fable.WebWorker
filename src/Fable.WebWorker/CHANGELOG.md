@@ -3,7 +3,7 @@
 * Initial project
 * Add `WorkerInstance`, a binding of the browser Worker class.
 * Add `WorkerDef<'Req, 'Res>` with the fields `Id`, `Ctor` and `Handle`.
-* Add `WorkerClient<'Req, 'Res>` with `Dispatch`, `Terminate` and `InWorker`.
+* Add `WorkerClient<'Req, 'Res>` with `Dispatch`, `Terminate` and `InWorker`, a function that returns whether requests go to a worker.
 * Add `WebWorker.define`, which defines a worker and registers its handler inside a worker.
 * Add `WebWorker.defineTask`, which takes a handler that returns a Task.
 * Add `WebWorker.start`, which starts the worker and falls back to the main thread when the worker cannot answer.

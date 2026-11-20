@@ -175,7 +175,7 @@ describe
                     WebWorker.start (Internal.defineWith None (fun (x: int) -> Promise.lift (x * 2)))
 
                 let! result = client.Dispatch 21
-                expect(client.InWorker).toBe false
+                expect(client.InWorker()).toBe false
                 expect(result).toBe 42
             })
 
@@ -219,7 +219,7 @@ describe
                 let client = WebWorker.start first
                 let errors = callCount error
                 expect(errors).toBe 1
-                expect(client.InWorker).toBe false
+                expect(client.InWorker()).toBe false
                 expect(created.Value).toBe 0
             )
 
@@ -241,7 +241,7 @@ describe
 
                 let client = WebWorker.start second
                 expect(created.Value).toBe 1
-                expect(client.InWorker).toBe true
+                expect(client.InWorker()).toBe true
             )
 
         test
@@ -268,9 +268,9 @@ describe
                 let prodClient = WebWorker.start production
                 expect(errors).toBe 1
                 expect(devCreated).toBe 0
-                expect(devClient.InWorker).toBe false
+                expect(devClient.InWorker()).toBe false
                 expect(created.Value).toBe 1
-                expect(prodClient.InWorker).toBe true
+                expect(prodClient.InWorker()).toBe true
             )
 
         test
@@ -320,7 +320,7 @@ describe
                 expect(c).toBe 20
                 expect(calls.Value).toBe 2
                 expect(f.Terminated.Value).toBe 1
-                expect(client.InWorker).toBe false
+                expect(client.InWorker()).toBe false
             })
 
         testAsync
@@ -335,7 +335,7 @@ describe
                 let onerror: obj -> unit = f.Worker?onerror
                 onerror (createObj [ "message" ==> "late" ])
                 expect(calls.Value).toBe 0
-                expect(client.InWorker).toBe false
+                expect(client.InWorker()).toBe false
             })
 
         testAsync
@@ -348,7 +348,7 @@ describe
                 let client = WebWorker.start (withFake "tag-1" (counted calls (fun x -> x + 1)) f)
                 let first = client.Dispatch 1
                 deliver f (createObj [ "id" ==> 0; "kind" ==> "ok"; "res" ==> 500 ])
-                expect(client.InWorker).toBe true
+                expect(client.InWorker()).toBe true
                 deliver f (reply 1 0 "ok" (box 7))
                 let! a = first
                 let second = client.Dispatch 2
@@ -357,7 +357,7 @@ describe
                 expect(a).toBe 7
                 expect(b).toBe 3
                 expect(calls.Value).toBe 1
-                expect(client.InWorker).toBe false
+                expect(client.InWorker()).toBe false
             })
 
         testAsync
@@ -378,7 +378,7 @@ describe
                     ])
 
                 do! expect(request).rejects.toThrow "handler failed"
-                expect(client.InWorker).toBe true
+                expect(client.InWorker()).toBe true
             })
 
         testAsync
@@ -395,7 +395,7 @@ describe
                 expect(result).toBe 2
                 expect(callCount error).toBe 1
                 expect(f.Terminated.Value).toBe 1
-                expect(client.InWorker).toBe false
+                expect(client.InWorker()).toBe false
             })
 
         testAsync
@@ -422,7 +422,7 @@ describe
                 expect(callCount error).toBe 1
                 expect(contains error.mock.calls.[0].[0] "script failed").toBe true
                 expect(f.Terminated.Value).toBe 1
-                expect(client.InWorker).toBe false
+                expect(client.InWorker()).toBe false
             })
 
         testAsync
@@ -439,7 +439,7 @@ describe
                 expect(result).toBe 2
                 expect(callCount error).toBe 1
                 expect(f.Terminated.Value).toBe 1
-                expect(client.InWorker).toBe false
+                expect(client.InWorker()).toBe false
             })
 
         testAsync
@@ -459,7 +459,7 @@ describe
                 expect(result).toBe 2
                 expect(callCount error).toBe 1
                 expect(contains error.mock.calls.[0].[0] "no worker").toBe true
-                expect(client.InWorker).toBe false
+                expect(client.InWorker()).toBe false
                 expect(calls.Value).toBe 1
             })
 
@@ -478,7 +478,7 @@ describe
                 expect(WebWorker.isTerminated (unbox<exn> a)).toBe true
                 expect(WebWorker.isTerminated (unbox<exn> b)).toBe true
                 expect(f.Terminated.Value).toBe 1
-                expect(client.InWorker).toBe false
+                expect(client.InWorker()).toBe false
                 let! later = client.Dispatch 5 |> rejection
                 expect(WebWorker.isTerminated (unbox<exn> later)).toBe true
                 expect(calls.Value).toBe 0
@@ -527,7 +527,7 @@ describe
                 deliver f (reply 1 0 "noHandler" null)
                 let! replayed = pending
                 expect(replayed).toBe 2
-                expect(client.InWorker).toBe false
+                expect(client.InWorker()).toBe false
                 client.Terminate()
                 let! later = client.Dispatch 5 |> rejection
                 expect(WebWorker.isTerminated (unbox<exn> later)).toBe true
@@ -700,7 +700,7 @@ describe
 
                 let client = WebWorker.start { first with Ctor = None }
                 expect(callCount error).toBe 0
-                expect(client.InWorker).toBe false
+                expect(client.InWorker()).toBe false
             )
 
         test
@@ -720,7 +720,7 @@ describe
                 let client = WebWorker.start replaced
                 expect(callCount error).toBe 1
                 expect(created.Value).toBe 0
-                expect(client.InWorker).toBe false
+                expect(client.InWorker()).toBe false
             )
 
         test
@@ -738,7 +738,7 @@ describe
                 let client = WebWorker.start def
                 expect(callCount error).toBe 0
                 expect(created.Value).toBe 1
-                expect(client.InWorker).toBe true
+                expect(client.InWorker()).toBe true
             )
 
         testAsync

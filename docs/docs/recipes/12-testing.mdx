@@ -34,7 +34,7 @@ test "counts the primes below 100" (fun () -> promise {
 
     expect(reply.count).toBe 25
     expect(reply.inWorker).toBe false
-    expect(client.InWorker).toBe false
+    expect(client.InWorker()).toBe false
 })
 ```
 

@@ -315,9 +315,9 @@ let SeveralRequestsPanel () =
 let strictCase (n: int) = promise {
     try
         let! sum = strictClient.Dispatch n
-        return $"Dispatch {n}: resolved with {sum}. InWorker is {strictClient.InWorker}."
+        return $"Dispatch {n}: resolved with {sum}. InWorker is {strictClient.InWorker()}."
     with e ->
-        return $"Dispatch {n}: rejected with \"{e.Message}\". InWorker is {strictClient.InWorker}."
+        return $"Dispatch {n}: rejected with \"{e.Message}\". InWorker is {strictClient.InWorker()}."
 }
 
 let cloneCase () = promise {
@@ -329,7 +329,7 @@ let cloneCase () = promise {
         |> Promise.catch (fun e -> $"rejected with {errorName e}")
 
     let! next = client.Dispatch(box 1)
-    let inWorker = client.InWorker
+    let inWorker = client.InWorker()
     client.Terminate()
 
     return
@@ -360,7 +360,7 @@ let ErrorsPanel () =
 
 let terminateCase () = promise {
     let client = WebWorker.start Echo.Worker
-    let before = client.InWorker
+    let before = client.InWorker()
     let! first = client.Dispatch(box 1)
     client.Terminate()
 
@@ -375,7 +375,7 @@ let terminateCase () = promise {
         )
 
     return
-        $"Terminate: InWorker {before} before and {client.InWorker} after. "
+        $"Terminate: InWorker {before} before and {client.InWorker()} after. "
         + $"The first request ran in a worker: {first.inWorker}. The request after Terminate {second}."
 }
 
@@ -383,17 +383,17 @@ let mainThreadCase () = promise {
     let client = WebWorker.start mainThreadEcho
     let! reply = client.Dispatch(box 1)
 
-    return $"Main thread definition: InWorker {client.InWorker}. Handler in a worker: {reply.inWorker}."
+    return $"Main thread definition: InWorker {client.InWorker()}. Handler in a worker: {reply.inWorker}."
 }
 
 let brokenCase () = promise {
     let client = WebWorker.start Broken.Worker
-    let before = client.InWorker
+    let before = client.InWorker()
     let! reply = client.Dispatch 41
     client.Terminate()
 
     return
-        $"Worker module that throws: InWorker {before} before and {client.InWorker} after. "
+        $"Worker module that throws: InWorker {before} before and {client.InWorker()} after. "
         + $"Result {reply.value}, handler in a worker: {reply.inWorker}."
 }
 

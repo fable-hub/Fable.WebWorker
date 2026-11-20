@@ -17,6 +17,6 @@ let ask (label: string) (def: WorkerDef<int, Probe.Reply>) : Promise<obj> =
                 who = reply.who
                 value = reply.value
                 handlerInWorker = reply.inWorker
-                clientInWorker = client.InWorker
+                clientInWorker = client.InWorker()
             |}
     }

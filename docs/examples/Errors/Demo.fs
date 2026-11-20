@@ -18,7 +18,7 @@ let private handlerThrows () = promise {
         |> Promise.catch (fun e -> $"rejected with \"{e.Message}\"")
 
     let! next = client.Dispatch 100
-    let inWorker = client.InWorker
+    let inWorker = client.InWorker()
     client.Terminate()
 
     return
@@ -36,7 +36,7 @@ let private cannotClone () = promise {
         |> Promise.catch (fun e -> $"rejected with {errorName e}")
 
     let! next = client.Dispatch(box 1)
-    let inWorker = client.InWorker
+    let inWorker = client.InWorker()
     client.Terminate()
 
     return
@@ -47,11 +47,11 @@ let private cannotClone () = promise {
 // The worker script throws while it loads: the request still resolves, on the main thread.
 let private scriptError () = promise {
     let client = WebWorker.start Broken.Worker
-    let before = client.InWorker
+    let before = client.InWorker()
     let! reply = client.Dispatch 41
 
     return
-        $"Worker script that throws on load: InWorker is {before} before the request and {client.InWorker} after it. "
+        $"Worker script that throws on load: InWorker is {before} before the request and {client.InWorker()} after it. "
         + $"The request resolved with {reply.value} (handler in a worker: {reply.inWorker})."
 }
 
@@ -72,7 +72,7 @@ let private dispatchAfterTerminate () = promise {
         )
 
     return
-        $"The first request ran in a worker: {first.inWorker}. After Terminate, InWorker is {client.InWorker} and the second request {second}."
+        $"The first request ran in a worker: {first.inWorker}. After Terminate, InWorker is {client.InWorker()} and the second request {second}."
 }
 
 [<ReactComponent>]

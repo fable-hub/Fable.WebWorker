@@ -23,7 +23,8 @@ let App () =
 
             client.Dispatch 21
             |> Promise.iter (fun r ->
-                emitJsStatement (createObj [ "inWorker" ==> client.InWorker; "result" ==> r ]) "window.__results = $0"
+                let items = [ "inWorker" ==> client.InWorker(); "result" ==> r ]
+                emitJsStatement (createObj items) "window.__results = $0"
                 setText r.text
             )
         ),

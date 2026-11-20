@@ -24,10 +24,10 @@ let attempt (req: int) : Promise<string> = promise {
 Report.publish (
     promise {
         let! reply = client.Dispatch 41
-        let inWorkerAfterReply = client.InWorker
+        let inWorkerAfterReply = client.InWorker()
         let! thrown = attempt (-1)
         let! taskReply = taskClient.Dispatch 21
-        let taskInWorker = taskClient.InWorker
+        let taskInWorker = taskClient.InWorker()
 
         let! taskThrown = promise {
             try
@@ -47,7 +47,7 @@ Report.publish (
                 name = reply.name
                 clientInWorker = inWorkerAfterReply
                 thrown = thrown
-                clientInWorkerAfterThrow = client.InWorker
+                clientInWorkerAfterThrow = client.InWorker()
                 taskId = AppWorker.TaskWorker.Id
                 taskValue = taskReply.value
                 taskHandlerInWorker = taskReply.inWorker
@@ -55,7 +55,7 @@ Report.publish (
                 taskThrown = taskThrown
                 taskMainValue = taskMainReply.value
                 taskMainHandlerInWorker = taskMainReply.inWorker
-                taskMainClientInWorker = taskMainClient.InWorker
+                taskMainClientInWorker = taskMainClient.InWorker()
             |}
     }
 )

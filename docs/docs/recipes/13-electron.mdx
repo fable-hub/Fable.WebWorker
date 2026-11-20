@@ -18,7 +18,7 @@ export default {
 };
 ```
 
-The tests build a fixture with `worker.format` set to `'es'` and to `'iife'`, open the result from a `file://` URL in a hidden `BrowserWindow`, and check that the handler runs in a worker, that `InWorker` is true and that the console and the page report no errors:
+The tests build a fixture with `worker.format` set to `'es'` and to `'iife'`, open the result from a `file://` URL in a hidden `BrowserWindow`, and check that the handler runs in a worker, that `InWorker()` returns true and that the console and the page report no errors:
 
 ```js title="main.cjs"
 const { app, BrowserWindow } = require("electron");

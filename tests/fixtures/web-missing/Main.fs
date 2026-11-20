@@ -29,7 +29,7 @@ Report.publish (
             box {|
                 value = reply.value
                 handlerInWorker = reply.inWorker
-                clientInWorker = client.InWorker
+                clientInWorker = client.InWorker()
             |}
     }
 )
