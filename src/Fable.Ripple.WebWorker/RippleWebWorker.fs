@@ -67,6 +67,7 @@ module Signal =
                         if mine = generation.Value then
                             match outcome with
                             | Ok res -> result.Value <- WorkerResult.Loaded res
+                            | Error e when Fable.WebWorker.WebWorker.isTerminated e -> ()
                             | Error e ->
                                 result.Value <- WorkerResult.Failed(Fable.WebWorker.WebWorker.errorMessage e)
                     )

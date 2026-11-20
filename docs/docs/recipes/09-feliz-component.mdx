@@ -27,7 +27,7 @@ A component needs a worker for as long as it is on the screen and no longer. The
 * `HookDemo` picks between the module-level values `Toggle.Double` and `Toggle.Square` with an `if`, so the worker survives rerenders and changes only on a switch.
 * `dispatch` is memoized on `def`. The counter under the buttons reads 1 after the mount, stays there after Rerender, and grows by one with each switch. It is safe in the dependency array of your own effects.
 * A request sent before the effect has started the worker for the current `def` runs the handler on the main thread: a call during render, or from a layout effect of the first render. The same holds after the client fell back. Send requests from event handlers and effects.
-* `Terminate` leaves requests that are still pending unsettled, so a `Promise.iter` that sets state never runs for a component that unmounted first.
+* `Terminate` rejects the requests that are still pending. The function the hook returns swallows that one rejection, so a `Promise.iter` that sets state never runs for a component that unmounted first. Other errors still reject.
 
 ## Watch out
 

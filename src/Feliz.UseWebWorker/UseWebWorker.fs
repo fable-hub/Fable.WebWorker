@@ -23,8 +23,11 @@ module UseWebWorker =
         /// fell back to the main thread, runs the handler on the main thread. A handler that throws
         /// synchronously gives a rejected promise.
         ///
-        /// When the component unmounts, the hook calls Terminate on the client. Requests that are still
-        /// pending stay unsettled.
+        /// When the component unmounts or the definition changes, the hook calls Terminate on the client.
+        /// That rejects the pending requests with the termination error. The returned function swallows this
+        /// one rejection, so their promises stay unsettled for the life of the page and hold the
+        /// continuations that await them: the code after let! r = dispatch req never runs and never fails.
+        /// Any other result or error still settles the promise.
         [<Hook>]
         static member useWebWorker(def: WorkerDef<'Req, 'Res>) : WorkerDef<'Req, 'Res> * ('Req -> JS.Promise<'Res>) =
             let clientRef =
@@ -47,15 +50,26 @@ module UseWebWorker =
             let dispatch =
                 React.useCallback (
                     (fun (req: 'Req) ->
-                        match clientRef.current with
-                        | Some(owner, client) when obj.ReferenceEquals(box owner, box def) -> client.Dispatch req
-                        | _ ->
-                            // The ref still holds the client of the previous definition until the effect
-                            // cleanup runs, and that cleanup terminates it.
-                            try
-                                asPromise (def.Handle req)
-                            with e ->
-                                Promise.reject e
+                        let sent =
+                            match clientRef.current with
+                            | Some(owner, client) when obj.ReferenceEquals(box owner, box def) -> client.Dispatch req
+                            | _ ->
+                                // The ref still holds the client of the previous definition until the effect
+                                // cleanup runs, and that cleanup terminates it.
+                                try
+                                    asPromise (def.Handle req)
+                                with e ->
+                                    Promise.reject e
+
+                        Promise.create (fun resolve reject ->
+                            sent
+                            |> Promise.eitherEnd
+                                resolve
+                                (fun e ->
+                                    if not (WebWorker.isTerminated e) then
+                                        reject e
+                                )
+                        )
                     ),
                     [| box def |]
                 )

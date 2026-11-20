@@ -2,7 +2,7 @@
 title: Cancel a job that is no longer needed
 sidebar_position: 7
 slug: cancel
-description: Stop a running worker job with Terminate, ignore its promise and start a new client for the next job.
+description: Stop a running worker job with Terminate, catch the rejection of its promise and start a new client for the next job.
 ---
 
 import ComponentRender from '@site/src/components/ComponentRender';
@@ -24,10 +24,10 @@ A job counts the primes below 10,000,000 and takes several seconds. Start begins
 ## How it works
 
 * The handler runs to its end, so the only way to stop it is to stop the worker. `Terminate` does that at once.
-* After `Terminate`, requests that were pending on that client never settle, and a later `Dispatch` on it runs the handler on the main thread. A cancelled client must not be used again.
+* After `Terminate`, the pending requests of that client reject with the termination error, and a later `Dispatch` rejects too without running the handler. The demo catches the rejection with `WebWorker.isTerminated`. A cancelled client must not be used again.
 * The pattern has three steps: clear the number of the active job, so the old job counts as cancelled, call `Terminate`, and start a new client for later work. The counter of started workers goes up by one with each cancel.
 * The component starts its first client when it mounts and terminates the current client when it unmounts.
-* The job number check matters for a client that has fallen back to the main thread. `Terminate` cannot stop a handler that runs on the main thread, and its promise settles. A job that runs there cannot be cancelled ([fallback](/guides/fallback-and-errors#fallback)).
+* The job number check is needed because `Terminate` cannot stop a handler that already runs on the main thread, for example after a fallback, and that promise resolves with a result ([fallback](/guides/fallback-and-errors#fallback)).
 
 ## Watch out
 

@@ -12,6 +12,19 @@ let installWorkerGlobal () : unit = jsNative
 [<Emit("delete globalThis.Worker")>]
 let removeWorkerGlobal () : unit = jsNative
 
+[<Emit("(globalThis.__unhandled = 0, globalThis.addEventListener('unhandledrejection', () => { globalThis.__unhandled++ }))")>]
+let countUnhandledRejections () : unit = jsNative
+
+[<Emit("globalThis.__unhandled")>]
+let unhandledRejections () : int = jsNative
+
+/// Resolves to "resolved", "rejected" or "pending" (when the promise is still open after the delay).
+[<Emit("Promise.race([$0.then(() => 'resolved', () => 'rejected'), new Promise(r => setTimeout(() => r('pending'), $1))])")>]
+let outcomeWithin (p: JS.Promise<int>) (ms: int) : JS.Promise<string> = jsNative
+
+[<Emit("new Promise(r => setTimeout(r, $0))")>]
+let wait (ms: int) : JS.Promise<unit> = jsNative
+
 type Calls = {
     Constructed: int ref
     Terminated: int ref
@@ -116,6 +129,24 @@ describe
 
                 let! result = results.[0]
                 expect(result).toBe 21
+            })
+
+        testAsync
+            "an unmount with a pending request neither resolves nor rejects it"
+            (fun () -> promise {
+                installWorkerGlobal ()
+                countUnhandledRejections ()
+                let def, calls = definition "u1"
+                let dispatches = ResizeArray<int -> JS.Promise<int>>()
+
+                let rendered = render (Probe(def, dispatches.Add))
+                let pending = (dispatches.[dispatches.Count - 1]) 1
+                rendered.unmount ()
+                let! outcome = outcomeWithin pending 50
+                do! wait 20
+                expect(outcome).toBe "pending"
+                expect(calls.Terminated.Value).toBe 1
+                expect(unhandledRejections ()).toBe 0
             })
 
         testAsync

@@ -32,6 +32,15 @@ let isPlainError (x: obj) : bool = jsNative
 [<Emit("(() => { class Custom extends Error { constructor(m) { super(m); this.name = 'Custom'; this.extra = 42 } } return new Custom($0) })()")>]
 let customError (message: string) : exn = jsNative
 
+[<Emit("new DOMException($0, 'AbortError')")>]
+let abortError (message: string) : exn = jsNative
+
+[<Emit("(() => { throw $0 })()")>]
+let throwValue (x: obj) : 'a = jsNative
+
+[<Emit("undefined")>]
+let undefinedValue () : obj = jsNative
+
 /// The value a promise rejects with, or null when it resolves.
 let rejection (p: JS.Promise<'a>) : JS.Promise<obj> =
     p |> Promise.map (fun _ -> null) |> Promise.catch (fun e -> box e)
@@ -423,23 +432,202 @@ describe
             })
 
         testAsync
-            "Terminate leaves a pending request unsettled and later requests run on the main thread"
+            "Terminate rejects the pending requests and every later request"
             (fun () -> promise {
                 installFakeWorkerGlobal ()
                 let calls = ref 0
                 let f = fake ignore
                 let client = WebWorker.start (withFake "tm-1" (counted calls (fun x -> x + 1)) f)
-                let settled = ref false
-                client.Dispatch 1 |> Promise.iter (fun _ -> settled.Value <- true)
+                let first = client.Dispatch 1 |> rejection
+                let second = client.Dispatch 2 |> rejection
                 client.Terminate()
-                do! ticks ()
-                expect(settled.Value).toBe false
+                let! a = first
+                let! b = second
+                expect(WebWorker.isTerminated (unbox<exn> a)).toBe true
+                expect(WebWorker.isTerminated (unbox<exn> b)).toBe true
                 expect(f.Terminated.Value).toBe 1
                 expect(client.InWorker).toBe false
-                let! result = client.Dispatch 5
-                expect(result).toBe 6
+                let! later = client.Dispatch 5 |> rejection
+                expect(WebWorker.isTerminated (unbox<exn> later)).toBe true
+                expect(calls.Value).toBe 0
+                expect(f.Posted.Count).toBe 2
+            })
+
+        testAsync
+            "Terminate stops a client that never had a worker"
+            (fun () -> promise {
+                let calls = ref 0
+                let f = fake ignore
+                let client = WebWorker.start (withFake "tm-2" (counted calls (fun x -> x + 1)) f)
+                let! before = client.Dispatch 1
+                expect(before).toBe 2
+                client.Terminate()
+                let! later = client.Dispatch 5 |> rejection
+                expect(WebWorker.isTerminated (unbox<exn> later)).toBe true
                 expect(calls.Value).toBe 1
-                expect(f.Posted.Count).toBe 1
+            })
+
+        testAsync
+            "a main-thread request that already runs is not cancelled by Terminate"
+            (fun () -> promise {
+                let release = ref ignore
+
+                let handle (x: int) : JS.Promise<int> =
+                    Promise.create (fun resolve _ -> release.Value <- (fun () -> resolve (x + 1)))
+
+                let client = WebWorker.start (withFake "tm-2b" handle (fake ignore))
+                let request = client.Dispatch 1
+                client.Terminate()
+                release.Value()
+                let! result = request
+                expect(result).toBe 2
+            })
+
+        testAsync
+            "Terminate after a fallback rejects later requests"
+            (fun () -> promise {
+                installFakeWorkerGlobal ()
+                let error = silence "error"
+                let calls = ref 0
+                let f = fake ignore
+                let client = WebWorker.start (withFake "tm-3" (counted calls (fun x -> x + 1)) f)
+                let pending = client.Dispatch 1
+                deliver f (reply 1 0 "noHandler" null)
+                let! replayed = pending
+                expect(replayed).toBe 2
+                expect(client.InWorker).toBe false
+                client.Terminate()
+                let! later = client.Dispatch 5 |> rejection
+                expect(WebWorker.isTerminated (unbox<exn> later)).toBe true
+                expect(calls.Value).toBe 1
+                expect(callCount error).toBe 1
+            })
+
+        testAsync
+            "a fallback is not a termination"
+            (fun () -> promise {
+                installFakeWorkerGlobal ()
+                let error = silence "error"
+                let calls = ref 0
+                let f = fake ignore
+                let client = WebWorker.start (withFake "tm-4" (counted calls (fun x -> x + 1)) f)
+                let pending = client.Dispatch 1
+                deliver f (reply 1 0 "noHandler" null)
+                let! replayed = pending
+                expect(replayed).toBe 2
+                let! later = client.Dispatch 5
+                expect(later).toBe 6
+                expect(calls.Value).toBe 2
+                expect(callCount error).toBe 1
+            })
+
+        testAsync
+            "a request that fails after a fallback is not reported as terminated"
+            (fun () -> promise {
+                installFakeWorkerGlobal ()
+                let error = silence "error"
+                let f = fake ignore
+                let client = WebWorker.start (withFake "tm-5" (fun _ -> failwith "boom") f)
+                let pending = client.Dispatch 1 |> rejection
+                deliver f (reply 1 0 "noHandler" null)
+                let! first = pending
+                let! later = client.Dispatch 5 |> rejection
+                expect(WebWorker.isTerminated (unbox<exn> first)).toBe false
+                expect(WebWorker.isTerminated (unbox<exn> later)).toBe false
+                expect(callCount error).toBe 1
+            })
+
+        testAsync
+            "a late reply after Terminate settles nothing and runs no handler"
+            (fun () -> promise {
+                installFakeWorkerGlobal ()
+                let calls = ref 0
+                let f = fake ignore
+                let client = WebWorker.start (withFake "tm-6" (counted calls (fun x -> x + 1)) f)
+                let onmessage: obj -> unit = f.Worker?onmessage
+                let request = client.Dispatch 1 |> rejection
+                client.Terminate()
+                let! rejected = request
+                // Terminate replaced onmessage, so the captured function stands for a late reply.
+                onmessage (createObj [ "data" ==> reply 1 0 "ok" 99 ])
+                onmessage (createObj [ "data" ==> reply 1 0 "noHandler" null ])
+                do! ticks ()
+                expect(WebWorker.isTerminated (unbox<exn> rejected)).toBe true
+                expect(calls.Value).toBe 0
+            })
+
+        testAsync
+            "a second Terminate does nothing"
+            (fun () -> promise {
+                installFakeWorkerGlobal ()
+                let f = fake ignore
+                let client = WebWorker.start (withFake "tm-7" (fun x -> Promise.lift x) f)
+                let request = client.Dispatch 1 |> rejection
+                client.Terminate()
+                client.Terminate()
+                let! rejected = request
+                expect(WebWorker.isTerminated (unbox<exn> rejected)).toBe true
+                expect(f.Terminated.Value).toBe 1
+            })
+
+        testAsync
+            "a fallback after Terminate does not rerun the rejected requests"
+            (fun () -> promise {
+                installFakeWorkerGlobal ()
+                let error = silence "error"
+                let calls = ref 0
+                let f = fake ignore
+                let client = WebWorker.start (withFake "tm-8" (counted calls (fun x -> x + 1)) f)
+                let onerror: obj -> unit = f.Worker?onerror
+                let request = client.Dispatch 1 |> rejection
+                client.Terminate()
+                onerror (createObj [ "message" ==> "late" ])
+                let! rejected = request
+                do! ticks ()
+                expect(WebWorker.isTerminated (unbox<exn> rejected)).toBe true
+                expect(calls.Value).toBe 0
+                expect(callCount error).toBe 0
+            })
+
+        testAsync
+            "isTerminated accepts only the runtime's own cancellation"
+            (fun () -> promise {
+                installFakeWorkerGlobal ()
+                let f = fake ignore
+                let client = WebWorker.start (withFake "tm-9" (fun x -> Promise.lift x) f)
+                let request = client.Dispatch 1 |> rejection
+                client.Terminate()
+                let! real = request
+                expect(WebWorker.isTerminated (unbox<exn> real)).toBe true
+                expect(WebWorker.isTerminated (WebWorker.terminationError ())).toBe true
+                expect(WebWorker.isTerminated (abortError "mine")).toBe false
+
+                removeFakeWorkerGlobal ()
+
+                // tm-10 and tm-11 give false because the runtime replaces a handler's error with a
+                // fresh plain Error, so they do not show that the brand discriminates. The cases that
+                // need the brand are the throwing postMessage (tm-12) and the AbortError built by hand.
+                let thrown =
+                    WebWorker.start (withFake "tm-10" (fun _ -> throwValue (abortError "thrown")) (fake ignore))
+
+                let! t = thrown.Dispatch 1 |> rejection
+                expect(WebWorker.isTerminated (unbox<exn> t)).toBe false
+
+                let rejected =
+                    WebWorker.start (withFake "tm-11" (fun _ -> Promise.reject (abortError "rejected")) (fake ignore))
+
+                let! r = rejected.Dispatch 1 |> rejection
+                expect(WebWorker.isTerminated (unbox<exn> r)).toBe false
+
+                installFakeWorkerGlobal ()
+                let custom = fake (fun _ -> throwValue (abortError "post"))
+                let viaPost = WebWorker.start (withFake "tm-12" (fun x -> Promise.lift x) custom)
+                let! p = viaPost.Dispatch 1 |> rejection
+                expect(WebWorker.isTerminated (unbox<exn> p)).toBe false
+
+                expect(WebWorker.isTerminated (unbox<exn>(box "text"))).toBe false
+                expect(WebWorker.isTerminated (unbox<exn> null)).toBe false
+                expect(WebWorker.isTerminated (unbox<exn>(undefinedValue ()))).toBe false
             })
 
         testAsync

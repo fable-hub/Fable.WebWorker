@@ -55,17 +55,24 @@ let private scriptError () = promise {
         + $"The request resolved with {reply.value} (handler in a worker: {reply.inWorker})."
 }
 
-// Terminate switches the client to the main thread.
-let private afterTerminate () = promise {
+// Terminate rejects every later request and runs no handler.
+let private dispatchAfterTerminate () = promise {
     let client = WebWorker.start Handlers.Echo
-    let before = client.InWorker
     let! first = client.Dispatch(box 1)
     client.Terminate()
-    let! second = client.Dispatch(box 2)
+
+    let! second =
+        client.Dispatch(box 2)
+        |> Promise.map (fun _ -> "resolved")
+        |> Promise.catch (fun e ->
+            if WebWorker.isTerminated e then
+                "rejected with the termination error"
+            else
+                "rejected"
+        )
 
     return
-        $"InWorker is {before} before Terminate and {client.InWorker} after it. "
-        + $"Handler in a worker: {first.inWorker} for the first request, {second.inWorker} for the second."
+        $"The first request ran in a worker: {first.inWorker}. After Terminate, InWorker is {client.InWorker} and the second request {second}."
 }
 
 [<ReactComponent>]
@@ -97,7 +104,7 @@ let ErrorsDemo () =
                 caseButton "Handler throws" handlerThrows
                 caseButton "Request cannot be cloned" cannotClone
                 caseButton "Worker script fails to load" scriptError
-                caseButton "Terminate, then dispatch" afterTerminate
+                caseButton "Dispatch after Terminate" dispatchAfterTerminate
             ]
         ]
         Html.p [ prop.text outcome ]

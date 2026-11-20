@@ -47,12 +47,16 @@ let CancelDemo () =
         setStatus (Running job)
 
         promise {
-            let! reply = client.current.Value.Dispatch 10000000
+            try
+                let! reply = client.current.Value.Dispatch 10000000
 
-            // A cancelled job never gets here: its client was terminated. The check also covers
-            // a client that had fallen back to the main thread, which Terminate cannot stop.
-            if active.current = job then
-                setStatus (Finished(job, reply.count, int (now () - started), reply.inWorker))
+                // Terminate rejects a job that runs in a worker, so a cancelled one skips this. A
+                // handler that already runs on the main thread cannot be cancelled and its result
+                // still arrives, so the job number discards it.
+                if active.current = job then
+                    setStatus (Finished(job, reply.count, int (now () - started), reply.inWorker))
+            with e when WebWorker.isTerminated e ->
+                ()
         }
         |> Promise.start
 

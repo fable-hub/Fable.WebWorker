@@ -55,6 +55,22 @@ static member errorMessage: error: exn -> string
 
 The text of a rejection value: the message of a value that has a string `message` (an `Error` or a `DOMException`, from any realm), a string itself, and `String()` of anything else. It never throws, and returns `<unprintable error>` for a value that cannot be printed.
 
+### isTerminated
+
+```fsharp
+static member isTerminated: error: exn -> bool
+```
+
+True for the rejection of a request that `Terminate` cancelled. It looks for a brand that the runtime puts on its own error, so any other `AbortError` gives false, for example one thrown by a custom worker's `postMessage` or built by your own code. It accepts any rejection value, including a string or null.
+
+### terminationError
+
+```fsharp
+static member terminationError: unit -> exn
+```
+
+The rejection that `Terminate` uses, a `DOMException` named `AbortError`. An integration that cancels a request itself rejects its own caller's promise with it, so that `isTerminated` recognizes the cancellation. Throwing it in a handler does not work: the runtime replaces a handler's error with a fresh plain `Error`, so the message survives but `isTerminated` returns false.
+
 ### warmUp
 
 ```fsharp
@@ -90,8 +106,8 @@ type WorkerClient<'Req, 'Res> =
 
 The result of `WebWorker.start`.
 
-* `Dispatch req` sends one request and returns a promise of the result. It rejects when the handler throws or rejects and when the request or result cannot be cloned ([rejections](/guides/fallback-and-errors#rejections)). A fallback never rejects.
-* `Terminate ()` stops the worker. Pending requests stay unsettled, and later ones run on the main thread.
+* `Dispatch req` sends one request and returns a promise of the result. It rejects when the handler throws or rejects and when the request cannot be cloned ([rejections](/guides/fallback-and-errors#rejections)). A result that cannot be cloned rejects with a fresh plain `Error` that carries the message. A fallback never rejects.
+* `Terminate ()` stops the worker and rejects every request still pending there with the [termination error](#terminationerror). Every later `Dispatch` rejects with it too and runs no handler, also on a main-thread client. A request whose handler already runs on the main thread cannot be cancelled and settles normally. A second call does nothing.
 * `InWorker` is true while requests go to a worker. The runtime sets it to false after a fallback and when `Terminate` runs. A client that runs on the main thread from the start has it false.
 
 ## WorkerInstance

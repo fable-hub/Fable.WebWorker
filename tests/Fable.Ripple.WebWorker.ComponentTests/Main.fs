@@ -78,6 +78,17 @@ let main _ =
                 )
 
                 testComponent (
+                    "disposing the scope with a pending request leaves the state at Loading",
+                    "MapScope",
+                    fun root -> promise {
+                        do! click (root.locator "#hide")
+                        do! assertLocator (root.locator "#terminated") (haveText "1")
+                        do! click (root.locator "#read-state")
+                        do! assertLocator (root.locator "#last-state") (haveText "Loading")
+                    }
+                )
+
+                testComponent (
                     "a rejection value that cannot be printed gives Failed instead of staying at Loading",
                     "MapUnprintable",
                     fun root -> promise { do! assertLocator (state root) (haveText "Failed <unprintable error>") }

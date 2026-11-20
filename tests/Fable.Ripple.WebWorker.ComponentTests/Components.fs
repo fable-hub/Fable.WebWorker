@@ -142,6 +142,32 @@ let private mapRequest () : DomItem =
         count "pending" pending
     ]
 
+/// The state of the map signal, copied out by a button after its scope is gone.
+let private lastState = Var.create "unread"
+
+let private mapScope () : DomItem =
+    let visible = Var.create true
+    let observed = ref None
+
+    Html.div [
+        button "hide" (fun () -> visible.Value <- false)
+        Html.show (
+            visible,
+            fun () ->
+                observed.Value <- Some(Var.create { Value = 1 } |> Signal.WebWorker.map Worker)
+                Html.p [ Html.text "mounted" ]
+        )
+        button
+            "read-state"
+            (fun () ->
+                match observed.Value with
+                | Some state -> lastState.Value <- describe state.Value
+                | None -> ()
+            )
+        output "last-state" (fun () -> lastState.Value)
+        count "terminated" terminated
+    ]
+
 // The definition has no constructor, so the request runs on the main thread. This component uses the
 // main-thread clone failure because that path needs no worker stub.
 let private MainThread: WorkerDef<Request, string> = { Worker with Ctor = None }
@@ -154,4 +180,5 @@ let private mapUnprintable () : DomItem =
 
 register ("StartScope", startScope)
 register ("MapRequest", mapRequest)
+register ("MapScope", mapScope)
 register ("MapUnprintable", mapUnprintable)

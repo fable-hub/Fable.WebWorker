@@ -34,8 +34,10 @@ type WorkerClient<'Req, 'Res> = {
     /// Sends one request and returns a promise for the result. A handler that throws
     /// or rejects makes the promise reject.
     Dispatch: 'Req -> JS.Promise<'Res>
-    /// Stops the worker. Requests that are still pending stay unsettled, and later
-    /// calls to Dispatch run on the main thread.
+    /// Stops the worker and rejects every request still pending there with the error that
+    /// WebWorker.terminationError returns. Every later Dispatch rejects with it too and runs no
+    /// handler, also on a main-thread client. A request whose handler already runs on the main
+    /// thread cannot be cancelled and settles normally. A second call does nothing.
     Terminate: unit -> unit
     /// True while requests go to a worker. The runtime sets it to false when it falls
     /// back to the main thread and when Terminate runs.
@@ -131,6 +133,32 @@ module Internal =
 
     [<Emit("Reflect.set($0, $1, $2)")>]
     let internal writeProp (target: obj) (name: string) (value: obj) : unit = jsNative
+
+    // The return type is obj, which Fable maps to any, and the caller unboxes. Typing this as exn makes
+    // tsc --strict reject the TypeScript output of the runtime, because Fable types exn as its own
+    // Exception class and a DOMException has no innerException. Reflect.construct does not help:
+    // TypeScript infers DOMException from the constructor argument.
+    [<Emit("new DOMException($0, 'AbortError')")>]
+    let private abortError (message: string) : obj = jsNative
+
+    [<Literal>]
+    let private terminatedBrand = "__fableWebWorkerTerminated"
+
+    [<Emit("(typeof $0 === 'object' && $0 !== null && $0[$1] === true)")>]
+    let private hasBrand (value: obj) (key: string) : bool = jsNative
+
+    /// Returns the rejection that Terminate uses. It carries a brand, because a name check would also
+    /// match an AbortError that a custom worker's postMessage throws (dispatch rejects with it
+    /// unchanged) or that a caller built itself. The brand is a property of the error, so a second
+    /// copy of the runtime in the same realm recognizes it without a shared registry.
+    let internal newTerminationError () : exn =
+        let error = abortError "Fable.WebWorker: the worker was terminated."
+        writeProp error terminatedBrand (box true)
+        unbox<exn> error
+
+    /// True for an error that newTerminationError made. It accepts any value because a
+    /// rejection can carry anything, such as a string or null.
+    let internal isTerminationError (error: obj) : bool = hasBrand error terminatedBrand
 
     [<Emit("setTimeout($0, $1)")>]
     let internal startTimer (callback: unit -> unit) (ms: int) : obj = jsNative
@@ -458,9 +486,16 @@ type WebWorker =
     static member start(def: WorkerDef<'Req, 'Res>) : WorkerClient<'Req, 'Res> =
         let local = Internal.runLocal def
 
+        let localTerminated = ref false
+
         let mainThread: WorkerClient<'Req, 'Res> = {
-            Dispatch = local
-            Terminate = fun () -> ()
+            Dispatch =
+                fun req ->
+                    if localTerminated.Value then
+                        Promise.reject (Internal.newTerminationError ())
+                    else
+                        local req
+            Terminate = fun () -> localTerminated.Value <- true
             InWorker = false
         }
 
@@ -509,6 +544,7 @@ type WebWorker =
                 | None -> mainThread
                 | Some w ->
                     let inWorker = ref true
+                    let terminated = ref false
                     let pending: Internal.JsMap<int, Internal.Pending<'Req, 'Res>> = Internal.newMap ()
                     let nextId = ref 0
                     let clientRef = ref Unchecked.defaultof<WorkerClient<'Req, 'Res>>
@@ -598,7 +634,9 @@ type WebWorker =
                         ))
 
                     let dispatch (req: 'Req) : JS.Promise<'Res> =
-                        if not inWorker.Value then
+                        if terminated.Value then
+                            Promise.reject (Internal.newTerminationError ())
+                        elif not inWorker.Value then
                             local req
                         else
                             Promise.create (fun resolve reject ->
@@ -628,9 +666,19 @@ type WebWorker =
                                     reject e
                             )
 
+                    // The flag is set in terminate because fallback shares detach and a fallback is not a
+                    // termination.
                     let terminate () =
+                        terminated.Value <- true
+
                         if inWorker.Value then
                             detach ()
+
+                        let snapshot = Internal.valuesOf pending
+                        pending.clear ()
+
+                        for p in snapshot do
+                            p.Reject(Internal.newTerminationError ())
 
                     let client = {
                         Dispatch = dispatch
@@ -647,6 +695,15 @@ type WebWorker =
     /// The text of a rejection value: the message of a value that has a string message (an Error or a
     /// DOMException, from any realm), a string itself, and String() of anything else. It never throws.
     static member errorMessage(error: exn) : string = Internal.messageOf (box error)
+
+    /// The rejection Terminate uses. An integration that cancels a request itself rejects its own
+    /// caller's promise with it, so that isTerminated recognizes the cancellation. Throwing it in a
+    /// handler does not work: the runtime replaces a handler's error with a fresh plain Error, so the
+    /// message survives but isTerminated returns false.
+    static member terminationError() : exn = Internal.newTerminationError ()
+
+    /// True for the rejection of a request that Terminate cancelled.
+    static member isTerminated(error: exn) : bool = Internal.isTerminationError (box error)
 
     /// Starts the worker of a definition once, sends it one request and terminates it. The returned
     /// promise resolves and never rejects. It resolves after the first reply, after a script error, when

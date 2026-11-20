@@ -15,6 +15,7 @@ Runtime and build messages start with `Fable.WebWorker:`.
 | ... was inlined into another module by an inline helper | An `inline` helper around `define`, or a [development build](/guides/bundler-setup#vite). |
 | worker script error | The worker file failed to load. The text after it names the reason (`window is not defined`: [Fast Refresh](/guides/bundler-setup#fast-refresh)). |
 | the worker constructor threw | `new Worker` failed, for example under a content security policy. |
+| the worker was terminated | A request was pending when `Terminate` ran, or `Dispatch` ran after it. The rejection is an `AbortError`, and `WebWorker.isTerminated` recognizes it. |
 | protocol version mismatch | Page and worker run different runtime copies. |
 | another copy of the runtime with protocol version | A second runtime copy is loaded in the realm. It keeps its own state and installs no worker listener, so its definitions run on the main thread. |
 | a worker reply could not be deserialized | The reply failed to decode on the page. |

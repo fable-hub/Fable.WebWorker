@@ -363,11 +363,20 @@ let terminateCase () = promise {
     let before = client.InWorker
     let! first = client.Dispatch(box 1)
     client.Terminate()
-    let! second = client.Dispatch(box 2)
+
+    let! second =
+        client.Dispatch(box 2)
+        |> Promise.map (fun _ -> "resolved")
+        |> Promise.catch (fun e ->
+            if WebWorker.isTerminated e then
+                "rejected with the termination error"
+            else
+                "rejected"
+        )
 
     return
         $"Terminate: InWorker {before} before and {client.InWorker} after. "
-        + $"Handler in a worker: {first.inWorker} for the first request, {second.inWorker} for the second."
+        + $"The first request ran in a worker: {first.inWorker}. The request after Terminate {second}."
 }
 
 let mainThreadCase () = promise {
@@ -394,7 +403,7 @@ let FallbacksPanel () =
 
     panel
         "D. Fallbacks"
-        "Each case ends with the handler running on the main thread. The last case also writes a message to the console panel."
+        "The Terminate case ends with a rejected request. The other cases end with the handler running on the main thread, and the last one also writes a message to the console panel."
         [
             Html.div [
                 prop.className "buttons"
