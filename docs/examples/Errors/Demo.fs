@@ -12,36 +12,40 @@ let private errorName (e: exn) : string = jsNative
 let private handlerThrows () = promise {
     let client = WebWorker.start Handlers.Sum
 
-    let! outcome =
-        client.Dispatch(-5)
-        |> Promise.map (fun r -> $"resolved with {r.sum}")
-        |> Promise.catch (fun e -> $"rejected with \"{e.Message}\"")
+    try
+        let! outcome =
+            client.Dispatch(-5)
+            |> Promise.map (fun r -> $"resolved with {r.sum}")
+            |> Promise.catch (fun e -> $"rejected with \"{e.Message}\"")
 
-    let! next = client.Dispatch 100
-    let inWorker = client.InWorker()
-    client.Terminate()
+        let! next = client.Dispatch 100
+        let inWorker = client.InWorker()
 
-    return
-        $"Dispatch -5 {outcome}. The next request, 100, resolved with {next.sum} "
-        + $"(handler in a worker: {next.inWorker}). InWorker is {inWorker}."
+        return
+            $"Dispatch -5 {outcome}. The next request, 100, resolved with {next.sum} "
+            + $"(handler in a worker: {next.inWorker}). InWorker is {inWorker}."
+    finally
+        client.Terminate()
 }
 
 // A function value cannot be cloned: postMessage throws and the request never reaches the worker.
 let private cannotClone () = promise {
     let client = WebWorker.start Handlers.Echo
 
-    let! outcome =
-        client.Dispatch(box (fun () -> 1))
-        |> Promise.map (fun _ -> "resolved")
-        |> Promise.catch (fun e -> $"rejected with {errorName e}")
+    try
+        let! outcome =
+            client.Dispatch(box (fun () -> 1))
+            |> Promise.map (fun _ -> "resolved")
+            |> Promise.catch (fun e -> $"rejected with {errorName e}")
 
-    let! next = client.Dispatch(box 1)
-    let inWorker = client.InWorker()
-    client.Terminate()
+        let! next = client.Dispatch(box 1)
+        let inWorker = client.InWorker()
 
-    return
-        $"A request with a function value {outcome}. The next request ran in a worker: {next.inWorker}. "
-        + $"InWorker is {inWorker}."
+        return
+            $"A request with a function value {outcome}. The next request ran in a worker: {next.inWorker}. "
+            + $"InWorker is {inWorker}."
+    finally
+        client.Terminate()
 }
 
 // The worker script throws while it loads: the request still resolves, on the main thread.
@@ -58,21 +62,26 @@ let private scriptError () = promise {
 // Terminate rejects every later request and runs no handler.
 let private dispatchAfterTerminate () = promise {
     let client = WebWorker.start Handlers.Echo
-    let! first = client.Dispatch(box 1)
-    client.Terminate()
 
-    let! second =
-        client.Dispatch(box 2)
-        |> Promise.map (fun _ -> "resolved")
-        |> Promise.catch (fun e ->
-            if WebWorker.isTerminated e then
-                "rejected with the termination error"
-            else
-                "rejected"
-        )
+    try
+        let! first = client.Dispatch(box 1)
+        client.Terminate()
 
-    return
-        $"The first request ran in a worker: {first.inWorker}. After Terminate, InWorker is {client.InWorker()} and the second request {second}."
+        let! second =
+            client.Dispatch(box 2)
+            |> Promise.map (fun _ -> "resolved")
+            |> Promise.catch (fun e ->
+                if WebWorker.isTerminated e then
+                    "rejected with the termination error"
+                else
+                    "rejected"
+            )
+
+        return
+            $"The first request ran in a worker: {first.inWorker}. After Terminate, InWorker is {client.InWorker()} and the second request {second}."
+    finally
+        // A second Terminate does nothing. This one matters when the first request rejects.
+        client.Terminate()
 }
 
 [<ReactComponent>]

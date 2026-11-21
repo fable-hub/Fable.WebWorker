@@ -41,6 +41,29 @@ The shared file comes first in the project, because F# compiles files in the ord
 * One definition can serve several operations through a union of requests that the shared module declares ([Elmish recipe](/recipes/elmish)).
 * A worker file that references another worker file pulls that file's code into its bundle. Put types that two worker files, or a worker file and a module that must stay lean, both need into a module like `Shared.fs` instead of into one of the worker files.
 
+## Keep a heavy dependency out of the page bundle
+
+The page imports the worker module to reach the definition, so the handler and everything the worker file imports at the top are in the page bundle as well. A dynamic import puts a module in its own chunk, which neither the page nor the worker loads until a request needs it:
+
+```fsharp
+module MyApp.Analyze
+
+open Fable.Core
+open Fable.Core.JsInterop
+open Fable.WebWorker
+
+type private Heavy =
+    abstract parse: string -> int
+
+let Worker =
+    WebWorker.define (fun (text: string) -> promise {
+        let! heavy = importDynamic<Heavy> "./Heavy.fs"
+        return heavy.parse text
+    })
+```
+
+`importDynamic` returns a `JS.Promise` of the module. Module-level code of a worker file runs on the main thread when the page loads, so work that belongs in the worker goes inside the handler or behind this import.
+
 ## Watch out
 
 * With `.jsx` or `.tsx` output, a shared module with PascalCase exports needs an entry in the Fast Refresh exclude, or the worker fails on `window is not defined` ([Bundler setup](/guides/bundler-setup#fast-refresh)). This documentation site builds with Docusaurus 3.10, which has no Fast Refresh ([webpack](/guides/bundler-setup#webpack)), so the demo needs none.

@@ -1,6 +1,6 @@
 # Fable.WebWorker
 
-Start a web worker from F# without a string path to the worker file. A Fable compiler plugin adds `new Worker(new URL("<file>", import.meta.url))` to each worker definition, which is the form Vite bundles, and the URL follows renames. A small runtime answers requests in the worker and falls back to the main thread when the worker cannot answer.
+Start a web worker from F# without a string path to the worker file. A Fable compiler plugin adds `new Worker(new URL("./<file>", import.meta.url), { type: 'module', name: '<name>' })` to each worker definition, which is the form Vite bundles, and the URL follows renames. A small runtime answers requests in the worker and falls back to the main thread when the worker cannot answer.
 
 ## Quick start
 
@@ -58,6 +58,7 @@ The [documentation](https://caroott.github.io/Fable.WebWorker/) has recipes with
 * Requests and results are structured clones: send records, arrays, unions and primitives ([handlers](https://caroott.github.io/Fable.WebWorker/guides/fallback-and-errors#handler-assumptions)).
 * When the worker cannot answer, the client runs the request on the main thread and logs why ([fallback](https://caroott.github.io/Fable.WebWorker/guides/fallback-and-errors#fallback)). A handler can then run twice, so keep handlers pure.
 * Everything the worker file imports ends up in the worker bundle: keep React, Fable.Ripple and DOM code out.
+* The page imports the worker module too, so the handler and its imports are in the page bundle, and module-level code of a worker file runs on the main thread when the page loads. A heavy dependency belongs behind a dynamic import inside the handler ([shared code](https://caroott.github.io/Fable.WebWorker/recipes/shared-code#keep-a-heavy-dependency-out-of-the-page-bundle)).
 * Build production bundles with `NODE_ENV` unset or `production` ([bundler setup](https://caroott.github.io/Fable.WebWorker/guides/bundler-setup)).
 
 ## Development

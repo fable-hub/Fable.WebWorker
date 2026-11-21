@@ -9,7 +9,7 @@ description: Vite settings for the emitted worker form, the Fast Refresh exclude
 
 Set `worker.format` to `'es'` or `'iife'`. Both give one self-contained worker file. An Electron app that loads the build from `file://` also needs `base: './'`.
 
-`NODE_ENV=development` or `test` turns `vite build` into a development build. `import.meta.env.DEV` is then true and the runtime reports every definition as inlined.
+`NODE_ENV=development` or `test` turns `vite build` into a development build, so `import.meta.env.DEV` is true. The runtime then reports a definition as inlined when the file name in its `import.meta.url` differs from the output file name the plugin recorded. A build that keeps each worker module in its own file under that name reports nothing.
 
 ## Fast Refresh
 

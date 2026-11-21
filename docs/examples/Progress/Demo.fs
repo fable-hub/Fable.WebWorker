@@ -19,6 +19,7 @@ let ProgressDemo () =
     let outcome, setOutcome = React.useState None
     // The chunk count of the current or last run, so the display does not follow the select.
     let runChunks, setRunChunks = React.useState None
+    let failure, setFailure = React.useState (None: string option)
 
     let run () =
         promise {
@@ -26,6 +27,7 @@ let ProgressDemo () =
             setFinished 0
             setFound 0
             setOutcome None
+            setFailure None
             let count = chunks
             setRunChunks (Some count)
             let size = total / count
@@ -33,20 +35,25 @@ let ProgressDemo () =
             let mutable primes = 0
             let mutable inWorker = true
 
-            // One request at a time. The reply of a chunk is the moment to update the page.
-            for i in 0 .. count - 1 do
-                let! reply =
-                    dispatch {|
-                        first = i * size
-                        until = (i + 1) * size
-                    |}
+            try
+                // One request at a time. The reply of a chunk is the moment to update the page.
+                for i in 0 .. count - 1 do
+                    let! reply =
+                        dispatch {|
+                            first = i * size
+                            until = (i + 1) * size
+                        |}
 
-                primes <- primes + reply.count
-                inWorker <- inWorker && reply.inWorker
-                setFinished (i + 1)
-                setFound primes
+                    primes <- primes + reply.count
+                    inWorker <- inWorker && reply.inWorker
+                    setFinished (i + 1)
+                    setFound primes
 
-            setOutcome (Some(int (now () - started), inWorker))
+                setOutcome (Some(int (now () - started), inWorker))
+            with e ->
+                // A rejected chunk ends the run. Without this the button would stay disabled.
+                setFailure (Some e.Message)
+
             setBusy false
         }
         |> Promise.start
@@ -89,10 +96,11 @@ let ProgressDemo () =
 
         Html.p [
             prop.text (
-                match outcome with
-                | Some(ms, inWorker) ->
+                match failure, outcome with
+                | Some message, _ -> $"The run stopped after {finished} of {shownChunks} chunks: {message}"
+                | None, Some(ms, inWorker) ->
                     $"Done: {found} primes in {ms} ms from {shownChunks} requests. The handler ran in a worker: {inWorker}."
-                | None ->
+                | None, None ->
                     $"{finished} of {shownChunks} chunks, {finished * 100 / shownChunks}%%. Primes found so far: {found}."
             )
         ]

@@ -105,6 +105,8 @@ static member warmUp:
 
 Starts the worker, sends `req` once and terminates it. Use it in Storybook loaders and vitest-browser setups, where the first worker script waits behind the transform of every story. The promise never rejects: it resolves after the first reply, a script error, a throwing constructor or the timeout (`timeoutMs`, 60 s by default), and at once when the definition has no constructor or the page has no `Worker`. A reply of "noHandler" or "ambiguous" is logged with the worker ID.
 
+`warmUp` skips the duplicate-ID check and the inlined check that `start` runs. It resolves on the first tagged reply from its worker, whatever that reply says, so a resolved `warmUp` does not mean the handler answered.
+
 TypeScript cannot import `warmUp` from the package, because the package's output path contains its version. Re-export it from your own F# module: `let warmUp def req = WebWorker.warmUp (def, req)`.
 
 ## WorkerDef
@@ -131,7 +133,7 @@ type WorkerClient<'Req, 'Res> =
 
 The result of `WebWorker.start`.
 
-* `Dispatch req` sends one request and returns a promise of the result. It rejects when the handler throws or rejects and when the request cannot be cloned ([rejections](/guides/fallback-and-errors#rejections)). A result that cannot be cloned rejects with a fresh plain `Error` that carries the message. A fallback never rejects.
+* `Dispatch req` sends one request and returns a promise of the result. It rejects when the handler throws or rejects and when the request cannot be cloned ([rejections](/guides/fallback-and-errors#rejections)). A result that cannot be cloned rejects with a fresh plain `Error` that carries the message. A fallback by itself rejects nothing: each pending request is rerun on the main thread and settles with that run's outcome.
 * `Terminate ()` stops the worker and rejects every request still pending there with the [termination error](#terminationerror). Every later `Dispatch` rejects with it too and runs no handler, also on a main-thread client. A request whose handler already runs on the main thread cannot be cancelled and settles normally. A second call does nothing.
 * `InWorker ()` returns true while requests go to a worker, and false after a fallback or `Terminate`. On a client that runs on the main thread from the start it always returns false.
 

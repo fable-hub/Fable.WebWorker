@@ -25,6 +25,36 @@ val map: def: WorkerDef<'Req, 'Res> -> request: Signal<'Req> -> Signal<WorkerRes
 
 Sends the current value of `request` (a `Signal` or a `Var`), and the new value after each change, to a worker and returns the state of the latest request as a signal. Results of overtaken requests are dropped. The worker and the subscription stop when the current scope is disposed. Outside a scope nothing stops them, so call `map` inside one, for example `Signal.root`.
 
+`Signal.root` returns the value of its function and a handle that disposes the scope:
+
+```fsharp
+open Fable.Ripple
+open Fable.Ripple.WebWorker
+open Fable.WebWorker
+
+let _, scope =
+    Signal.root (fun () ->
+        let limit = Var.create 1000
+        let primes = limit |> Signal.WebWorker.map Primes.Worker
+
+        Signal.subscribe
+            (fun state ->
+                match state with
+                | WorkerResult.Loaded reply -> printfn $"{reply.count} primes"
+                | WorkerResult.Failed message -> printfn $"failed: {message}"
+                | _ -> ())
+            primes
+        |> ignore
+
+        limit.Value <- 2000
+    )
+
+// Terminates the worker and drops the subscription.
+scope.Dispose()
+```
+
+After a fallback `map` keeps sending every change, now to the main thread. A synchronous handler then blocks the page while it runs, so `Loading` may never become visible. The request in flight when the fallback began runs a second time.
+
 ## Signal.WebWorker.mapLatest
 
 ```fsharp

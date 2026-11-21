@@ -17,7 +17,8 @@ Runtime and build messages start with `Fable.WebWorker:`.
 | the worker constructor threw | `new Worker` failed, for example under a content security policy. |
 | the worker was terminated | A request was pending when `Terminate` ran, or `Dispatch` ran after it. The rejection is an `AbortError`, and `WebWorker.isTerminated` recognizes it. |
 | protocol version mismatch | Page and worker run different runtime copies. |
-| another copy of the runtime with protocol version | A second runtime copy is loaded in the realm. It keeps its own state and installs no worker listener, so its definitions run on the main thread. |
+| a request with protocol version ... reached a worker that speaks version ... | The worker got a request from a different runtime copy than its own. It answers "noHandler" and the client falls back. Build the page and the worker against one version of the package. |
+| another copy of the runtime with protocol version | A second runtime copy is loaded in the realm. It keeps its own state and installs no worker listener, so its definitions run on the main thread. Dedupe the package so the bundler emits one copy. |
 | a worker reply could not be deserialized | The reply failed to decode on the page. |
 | a request without an id was ignored | Another script posted a message with the `fableWebWorker` key. |
 | warm-up of the worker ... got the reply | `warmUp` got "noHandler" or "ambiguous": same causes as the "no handler" and "more than once" rows. |

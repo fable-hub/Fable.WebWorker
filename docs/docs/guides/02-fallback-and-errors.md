@@ -24,7 +24,7 @@ The client runs requests on the main thread when:
 
 ## Rejections
 
-`Dispatch` rejects when the handler throws or rejects, and when the request cannot be cloned (`DataCloneError`). A result that cannot be cloned rejects with a fresh plain `Error` that carries the message. After `Terminate`, every request still pending at the worker and every later one rejects with an `AbortError` that `WebWorker.isTerminated` recognizes. A request whose handler already runs on the main thread settles normally. A fallback never rejects. The exception is a request whose buffers were transferred to the worker: it cannot be cloned again, so where `structuredClone` exists it rejects with a `DataCloneError`, and the other pending requests replay normally.
+`Dispatch` rejects when the handler throws or rejects, and when the request cannot be cloned (`DataCloneError`). A result that cannot be cloned rejects with a fresh plain `Error` that carries the message. After `Terminate`, every request still pending at the worker and every later one rejects with an `AbortError` that `WebWorker.isTerminated` recognizes. A request whose handler already runs on the main thread settles normally. A fallback by itself rejects nothing: each pending request is rerun on the main thread and settles with that run's outcome. The exception is a request whose buffers were transferred to the worker: it cannot be cloned again, so where `structuredClone` exists it rejects with a `DataCloneError`, and the other pending requests replay normally.
 
 ## Handler assumptions
 
