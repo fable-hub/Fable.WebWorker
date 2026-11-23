@@ -39,6 +39,29 @@ const config: Config = {
     ],
   ],
 
+  plugins: [
+    // A worker chunk that depends on a shared chunk starts inside a promise, so an error while it loads
+    // never reaches the page and the client cannot fall back. webpack also includes some exports of a
+    // shared module only for the runtimes it finds using them, so a worker can get null for one.
+    function workerChunks() {
+      return {
+        name: 'worker-chunks',
+        configureWebpack(_config: unknown, isServer: boolean) {
+          if (isServer) return {};
+          return {
+            optimization: {
+              splitChunks: {
+                cacheGroups: {
+                  common: {chunks: (chunk: {name?: string | null}) => !/\.worker\.fs_/.test(chunk.name ?? '')},
+                },
+              },
+            },
+          };
+        },
+      };
+    },
+  ],
+
   themeConfig: {
     colorMode: {defaultMode: 'light', disableSwitch: false, respectPrefersColorScheme: true},
     navbar: {

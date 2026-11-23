@@ -32,3 +32,17 @@ Editing a module in a worker's import graph reloads the page, because the worker
 ## webpack
 
 webpack 5 also bundles the emitted form. This documentation site uses it through Docusaurus 3.10 (webpack 5.112) with `-e .jsx` output, and its live examples run in workers in the dev server and in the production build. webpack emits one worker chunk per worker file, named after the `name` of the first definition it meets in that file (the ID with `_` for `:`, so the file names are valid on Windows). It runs the chunk as a classic worker, because webpack drops `type: 'module'` from the constructor options, which does no harm for a self-contained chunk. webpack 5.112 defines `import.meta.env.DEV` from its mode: true under `docusaurus start`, false in `docusaurus build`. Docusaurus 3.10 has no Fast Refresh, so it needs no exclude. The test suite of this repository covers Vite 8 only, and these webpack facts come from this site.
+
+Keep a worker's code out of chunks that webpack shares with the page. A worker chunk that depends on another chunk starts inside a promise, so an error thrown while it loads never reaches the page as an `error` event and the client does not fall back. webpack also sets an export of a shared module to `null` in a runtime where it finds no use of that export, and a worker that reads it while it loads fails. This site keeps its worker chunks out of Docusaurus's `common` cache group with this setting in a plugin's `configureWebpack`, for the client build only:
+
+```js
+optimization: {
+  splitChunks: {
+    cacheGroups: {
+      common: {chunks: (chunk) => !/\.worker\.fs_/.test(chunk.name ?? '')},
+    },
+  },
+},
+```
+
+The filter relies on worker files named `*.worker.fs`.
