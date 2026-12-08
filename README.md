@@ -10,8 +10,6 @@ dotnet add package Feliz.UseWebWorker       # optional React hook
 dotnet add package Fable.Ripple.WebWorker   # optional Fable.Ripple signals
 ```
 
-The packages are not on nuget.org yet. `./build.sh pack` writes them to `artifacts/feed` and prints the version. Add them with `--version <version> --source <repository>/artifacts/feed` ([CONTRIBUTING.md](https://github.com/fable-hub/Fable.WebWorker/blob/main/CONTRIBUTING.md)).
-
 Requirements: Fable 5.24.0 or newer (older versions do not load the plugin, 5.26.0 is the newest tested) with JavaScript or TypeScript output. The tests run on Vite 8. Vite 7 and other bundlers are untested.
 
 ```fsharp

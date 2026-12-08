@@ -33,6 +33,10 @@ NuGet caches a package by ID and version in the global packages folder, so a rep
 
 Git ignores `artifacts/`.
 
+## Releases
+
+Each package takes its version from the first `## <version> - <yyyy-MM-dd>` heading in its `CHANGELOG.md`. Every push to `main` publishes the packages whose version is not on nuget.org yet.
+
 ## Formatting
 
 fantomas formats `src`, `tests`, `build`, the `.fs` files under `docs/examples` (without `fableoutput`, `bin` and `obj`) and the `.fs` files directly in `playground/feliz/src` and `playground/ripple/src` (the build lists them at run time and skips `src/fableoutput` of each app, where a Fable run writes the `.fs` files of packages). The settings are in `.editorconfig`. CI runs `./build.sh format-check`, so run `./build.sh format` before you push.

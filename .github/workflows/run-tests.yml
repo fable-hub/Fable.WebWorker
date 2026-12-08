@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # release.yml runs these tests before it publishes.
+  workflow_call:
 
 jobs:
   build:

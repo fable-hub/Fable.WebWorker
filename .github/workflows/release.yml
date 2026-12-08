@@ -1,0 +1,35 @@
+name: Release to NuGet
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    uses: ./.github/workflows/run-tests.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # NuGet/login trades the GitHub OIDC token of this job for a short-lived API key (trusted publishing).
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      # Without a version argument each package gets the newest version in its CHANGELOG.md.
+      - name: Pack
+        run: dotnet pack Fable.WebWorker.Pack.slnx -c Release -o artifacts/release
+      - name: Log in to nuget.org
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      # nuget.org refuses a version it already has, and --skip-duplicate turns that into a skip. A push to
+      # main therefore publishes only the packages whose changelog has a new version.
+      - name: Push
+        run: dotnet nuget push "artifacts/release/*.nupkg" --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
