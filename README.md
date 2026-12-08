@@ -10,7 +10,7 @@ dotnet add package Feliz.UseWebWorker       # optional React hook
 dotnet add package Fable.Ripple.WebWorker   # optional Fable.Ripple signals
 ```
 
-The packages are not on nuget.org yet. `./build.sh pack` writes them to `artifacts/feed` and prints the version. Add them with `--version <version> --source <repository>/artifacts/feed` ([CONTRIBUTING.md](https://github.com/caroott/Fable.WebWorker/blob/main/CONTRIBUTING.md)).
+The packages are not on nuget.org yet. `./build.sh pack` writes them to `artifacts/feed` and prints the version. Add them with `--version <version> --source <repository>/artifacts/feed` ([CONTRIBUTING.md](https://github.com/fable-hub/Fable.WebWorker/blob/main/CONTRIBUTING.md)).
 
 Requirements: Fable 5.24.0 or newer (older versions do not load the plugin, 5.26.0 is the newest tested) with JavaScript or TypeScript output. The tests run on Vite 8. Vite 7 and other bundlers are untested.
 
@@ -48,19 +48,19 @@ import { defineConfig } from "vite";
 export default defineConfig({ worker: { format: "es" } });
 ```
 
-`.jsx` or `.tsx` output also needs the [Fast Refresh exclude](https://caroott.github.io/Fable.WebWorker/guides/bundler-setup#fast-refresh).
+`.jsx` or `.tsx` output also needs the [Fast Refresh exclude](https://fable-hub.github.io/Fable.WebWorker/guides/bundler-setup#fast-refresh).
 
-The [documentation](https://caroott.github.io/Fable.WebWorker/) has recipes with live demos, guides and the API reference. The [Feliz playground](https://github.com/caroott/Fable.WebWorker/blob/main/playground/feliz/README.md) shows the worker, fallback and hook behaviour in a React app, and the [Ripple playground](https://github.com/caroott/Fable.WebWorker/blob/main/playground/ripple/README.md) shows `Signal.WebWorker.map` and `Signal.WebWorker.start` in a Fable.Ripple app.
+The [documentation](https://fable-hub.github.io/Fable.WebWorker/) has recipes with live demos, guides and the API reference. The [Feliz playground](https://github.com/fable-hub/Fable.WebWorker/blob/main/playground/feliz/README.md) shows the worker, fallback and hook behaviour in a React app, and the [Ripple playground](https://github.com/fable-hub/Fable.WebWorker/blob/main/playground/ripple/README.md) shows `Signal.WebWorker.map` and `Signal.WebWorker.start` in a Fable.Ripple app.
 
 ## Good to know
 
-* Call `define` once per worker at module level. Helpers and loops around the call break this. Name worker files `*.worker.fs`, the pattern the Fast Refresh exclude matches ([rules](https://caroott.github.io/Fable.WebWorker/guides/rules)).
-* Requests and results are structured clones: send records, arrays, unions and primitives ([handlers](https://caroott.github.io/Fable.WebWorker/guides/fallback-and-errors#handler-assumptions)).
-* When the worker cannot answer, the client runs the request on the main thread and logs why ([fallback](https://caroott.github.io/Fable.WebWorker/guides/fallback-and-errors#fallback)). A handler can then run twice, so keep handlers pure.
+* Call `define` once per worker at module level. Helpers and loops around the call break this. Name worker files `*.worker.fs`, the pattern the Fast Refresh exclude matches ([rules](https://fable-hub.github.io/Fable.WebWorker/guides/rules)).
+* Requests and results are structured clones: send records, arrays, unions and primitives ([handlers](https://fable-hub.github.io/Fable.WebWorker/guides/fallback-and-errors#handler-assumptions)).
+* When the worker cannot answer, the client runs the request on the main thread and logs why ([fallback](https://fable-hub.github.io/Fable.WebWorker/guides/fallback-and-errors#fallback)). A handler can then run twice, so keep handlers pure.
 * Everything the worker file imports ends up in the worker bundle: keep React, Fable.Ripple and DOM code out.
-* The page imports the worker module too, so the handler and its imports are in the page bundle, and module-level code of a worker file runs on the main thread when the page loads. A heavy dependency belongs behind a dynamic import inside the handler ([shared code](https://caroott.github.io/Fable.WebWorker/recipes/shared-code#keep-a-heavy-dependency-out-of-the-page-bundle)).
-* Build production bundles with `NODE_ENV` unset or `production` ([bundler setup](https://caroott.github.io/Fable.WebWorker/guides/bundler-setup)).
+* The page imports the worker module too, so the handler and its imports are in the page bundle, and module-level code of a worker file runs on the main thread when the page loads. A heavy dependency belongs behind a dynamic import inside the handler ([shared code](https://fable-hub.github.io/Fable.WebWorker/recipes/shared-code#keep-a-heavy-dependency-out-of-the-page-bundle)).
+* Build production bundles with `NODE_ENV` unset or `production` ([bundler setup](https://fable-hub.github.io/Fable.WebWorker/guides/bundler-setup)).
 
 ## Development
 
-[CONTRIBUTING.md](https://github.com/caroott/Fable.WebWorker/blob/main/CONTRIBUTING.md) covers building, testing and packing. MIT license, see [LICENSE](https://github.com/caroott/Fable.WebWorker/blob/main/LICENSE).
+[CONTRIBUTING.md](https://fable-hub.com/fable-hub/Fable.WebWorker/blob/main/CONTRIBUTING.md) covers building, testing and packing. MIT license, see [LICENSE](https://github.com/fable-hub/Fable.WebWorker/blob/main/LICENSE).
