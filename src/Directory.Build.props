@@ -4,6 +4,8 @@
     <PropertyGroup>
         <Authors>Caroline Ott</Authors>
         <PackageTags>fable;webworker</PackageTags>
+        <PackageProjectUrl>https://fable-hub.github.io/Fable.WebWorker/</PackageProjectUrl>
+        <RepositoryUrl>https://github.com/fable-hub/Fable.WebWorker</RepositoryUrl>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageReadmeFile>README.md</PackageReadmeFile>
