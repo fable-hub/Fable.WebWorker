@@ -2,8 +2,6 @@
     <!-- https://learn.microsoft.com/en-us/visualstudio/msbuild/customize-by-directory?view=vs-2022#use-case-multi-level-merging -->
     <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" Condition="'' != $([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
     <PropertyGroup>
-        <!-- The pack command passes -p:Version=..., which overrides this default. -->
-        <Version>0.1.0-dev</Version>
         <Authors>Caroline Ott</Authors>
         <PackageTags>fable;webworker</PackageTags>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -13,6 +11,8 @@
         <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
     </PropertyGroup>
     <ItemGroup>
+        <!-- Sets the version and the release notes of each package from the first version heading in its CHANGELOG.md. -->
+        <PackageReference Include="EasyBuild.PackageReleaseNotes.Tasks" PrivateAssets="all" />
         <None Include="$(MSBuildThisFileDirectory)\..\README.md" Pack="true" PackagePath="\" />
     </ItemGroup>
 </Project>

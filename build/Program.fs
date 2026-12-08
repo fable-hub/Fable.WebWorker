@@ -196,6 +196,8 @@ module Pack =
             "-c"
             "Release"
             $"-p:Version={version}"
+            // Without this switch every package takes the version of its CHANGELOG.md, as a release does.
+            "-p:EasyBuildPackageReleaseNotes_DisableSetVersion=true"
             "-o"
             output
         ]

@@ -3,6 +3,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="EasyBuild.PackageReleaseNotes.Tasks" Version="2.1.0" />
     <PackageVersion Include="Fable.AST" Version="5.1.0" />
     <PackageVersion Include="Fable.Core" Version="5.2.0" />
     <PackageVersion Include="Fable.Elmish" Version="5.0.2" />
