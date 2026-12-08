@@ -6,9 +6,9 @@ const config: Config = {
   title: 'Fable.WebWorker',
   tagline: 'Web workers for Fable without string paths',
   favicon: 'img/favicon.ico',
-  url: 'https://caroott.github.io',
+  url: 'https://fable-hub.github.io',
   baseUrl: '/Fable.WebWorker/',
-  organizationName: 'caroott',
+  organizationName: 'fable-hub',
   projectName: 'Fable.WebWorker',
   trailingSlash: false,
 
@@ -31,7 +31,7 @@ const config: Config = {
         docs: {
           routeBasePath: '/',
           sidebarPath: './sidebars.ts',
-          editUrl: 'https://github.com/caroott/Fable.WebWorker/tree/main/docs/',
+          editUrl: 'https://github.com/fable-hub/Fable.WebWorker/tree/main/docs/',
         },
         blog: false,
         theme: {customCss: './src/css/custom.css'},
@@ -72,7 +72,7 @@ const config: Config = {
         {type: 'docSidebar', sidebarId: 'recipes', label: 'Recipes', position: 'left'},
         {type: 'docSidebar', sidebarId: 'guides', label: 'Guides', position: 'left'},
         {type: 'docSidebar', sidebarId: 'api', label: 'API', position: 'left'},
-        {href: 'https://github.com/caroott/Fable.WebWorker', label: 'GitHub', position: 'right'},
+        {href: 'https://github.com/fable-hub/Fable.WebWorker', label: 'GitHub', position: 'right'},
       ],
     },
     footer: {
@@ -80,8 +80,8 @@ const config: Config = {
       links: [
         {
           items: [
-            {label: 'GitHub', href: 'https://github.com/caroott/Fable.WebWorker'},
-            {label: 'MIT license', href: 'https://github.com/caroott/Fable.WebWorker/blob/main/LICENSE'},
+            {label: 'GitHub', href: 'https://github.com/fable-hub/Fable.WebWorker'},
+            {label: 'MIT license', href: 'https://github.com/fable-hub/Fable.WebWorker/blob/main/LICENSE'},
           ],
         },
       ],

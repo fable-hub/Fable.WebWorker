@@ -63,4 +63,4 @@ The [documentation](https://fable-hub.github.io/Fable.WebWorker/) has recipes wi
 
 ## Development
 
-[CONTRIBUTING.md](https://fable-hub.com/fable-hub/Fable.WebWorker/blob/main/CONTRIBUTING.md) covers building, testing and packing. MIT license, see [LICENSE](https://github.com/fable-hub/Fable.WebWorker/blob/main/LICENSE).
+[CONTRIBUTING.md](https://github.com/fable-hub/Fable.WebWorker/blob/main/CONTRIBUTING.md) covers building, testing and packing. MIT license, see [LICENSE](https://github.com/fable-hub/Fable.WebWorker/blob/main/LICENSE).

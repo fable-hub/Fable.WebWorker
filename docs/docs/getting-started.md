@@ -19,7 +19,7 @@ dotnet add package Feliz.UseWebWorker       # optional React hook
 dotnet add package Fable.Ripple.WebWorker   # optional Fable.Ripple signals
 ```
 
-The packages are not on nuget.org yet. `./build.sh pack` writes them to `artifacts/feed` and prints the version. Add them with `--version <version> --source <repository>/artifacts/feed` ([CONTRIBUTING.md](https://github.com/caroott/Fable.WebWorker/blob/main/CONTRIBUTING.md)).
+The packages are not on nuget.org yet. `./build.sh pack` writes them to `artifacts/feed` and prints the version. Add them with `--version <version> --source <repository>/artifacts/feed` ([CONTRIBUTING.md](https://github.com/fable-hub/Fable.WebWorker/blob/main/CONTRIBUTING.md)).
 
 ## Your first worker
 
